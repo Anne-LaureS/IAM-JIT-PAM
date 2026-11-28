@@ -78,6 +78,26 @@ Le registre gagne une colonne `ApprovedBy` ; les lignes antérieures sont conser
 | `adm-mfabre`, approuvée par `kdupuis`, accordée avec le compte de `kdupuis` | refusée : l'approbateur ne peut pas être celui qui accorde l'accès |
 | `adm-mfabre`, 2 min, approuvée par `kdupuis` | conforme : passe la politique, puis l'attribution AD |
 
+![Demandes non conformes refusées par la politique](screenshots/jit-politique-refus.png)
+
+Rejoué contre le lab : la demande conforme est accordée, tracée avec son approbateur, puis révoquée à
+l'expiration.
+
+```powershell
+.\Grant-JitAccess.ps1 -SamAccountName adm-mfabre -GroupName PAM-Privileged-Test -DurationMinutes 2 -Reason "Démonstration JIT" -ApprovedBy kdupuis
+.\Revoke-ExpiredJitAccess.ps1   # 2 minutes plus tard
+```
+
+![Attribution conforme : registre avec approbateur](screenshots/jit-attribution-conforme.png)
+
+![Révocation à l'expiration](screenshots/jit-revocation.png)
+
+Ce test a mis au jour un défaut, corrigé : sous Windows PowerShell 5.1, un registre d'une seule ligne
+était lu comme un objet seul, et l'ajout d'une ligne échouait **après** l'ajout au groupe. Le privilège
+restait alors en place sans ligne au registre, donc sans révocation possible. Désormais la lecture
+renvoie toujours une liste, et si l'écriture du registre échoue, le script retire l'accès qu'il
+vient d'accorder.
+
 L'exemple de bout en bout ci-dessous (`jdupont`, avant la politique) serait aujourd'hui refusé : c'est
 précisément le cas que la règle du compte dédié écarte.
 
@@ -218,6 +238,8 @@ compte désactivé qui garde des rôles, compte de test actif.
 
 Sur le lab ([`Privileged_Account_Review.csv`](Privileged_Account_Review.csv)) : **32 comptes examinés,
 14 conformes, 18 à traiter**.
+
+![Revue des comptes à privilèges](screenshots/revue-comptes-privileges.png)
 
 | Constat | Comptes | Exemples |
 |---|---|---|

@@ -149,21 +149,39 @@ try {
     $result.GrantedAt = $grantedAt.ToString("yyyy-MM-dd HH:mm:ss")
     $result.ExpiresAt = $expiresAt.ToString("yyyy-MM-dd HH:mm:ss")
 
-    $ledgerRows = if (Test-Path $LedgerCsv) { @(Import-Csv $LedgerCsv) } else { @() }
-    $ledgerRows += [PSCustomObject]@{
-        Person     = $SamAccountName
-        Group      = $GroupName
-        GrantedAt  = $result.GrantedAt
-        ExpiresAt  = $result.ExpiresAt
-        Reason     = $Reason
-        GrantedBy  = $Credential.UserName
-        ApprovedBy = $ApprovedBy
-        Status     = "Active"
+    try {
+        # @(...) autour du if : sinon un registre d'une seule ligne est déballé en objet seul, et
+        # += échoue sous Windows PowerShell 5.1 (« op_Addition »).
+        $ledgerRows = @(if (Test-Path $LedgerCsv) { Import-Csv $LedgerCsv })
+        $ledgerRows += [PSCustomObject]@{
+            Person     = $SamAccountName
+            Group      = $GroupName
+            GrantedAt  = $result.GrantedAt
+            ExpiresAt  = $result.ExpiresAt
+            Reason     = $Reason
+            GrantedBy  = $Credential.UserName
+            ApprovedBy = $ApprovedBy
+            Status     = "Active"
+        }
+        # Colonnes explicites : les lignes d'un registre antérieur (sans ApprovedBy) sont conservées,
+        # Export-Csv ne retenant sinon que les colonnes de la première ligne.
+        $ledgerRows | Select-Object Person, Group, GrantedAt, ExpiresAt, Reason, GrantedBy, ApprovedBy, Status |
+            Export-Csv $LedgerCsv -NoTypeInformation -Encoding $csvEncoding -ErrorAction Stop
     }
-    # Colonnes explicites : les lignes d'un registre antérieur (sans ApprovedBy) sont conservées,
-    # Export-Csv ne retenant sinon que les colonnes de la première ligne.
-    $ledgerRows | Select-Object Person, Group, GrantedAt, ExpiresAt, Reason, GrantedBy, ApprovedBy, Status |
-        Export-Csv $LedgerCsv -NoTypeInformation -Encoding $csvEncoding
+    catch {
+        # Un privilège sans ligne au registre ne serait jamais révoqué : on annule l'attribution.
+        $ledgerError = $_.Exception.Message
+        $removeError = $null
+        try {
+            Remove-ADPrincipalGroupMembership -Identity $SamAccountName -MemberOf $GroupName -Server $Server -Credential $Credential -Confirm:$false -ErrorAction Stop
+        } catch {
+            $removeError = $_.Exception.Message
+        }
+        if ($removeError) {
+            throw "Registre non écrit ($ledgerError) ET retrait impossible ($removeError) : retirer $SamAccountName de $GroupName à la main"
+        }
+        throw "Registre non écrit ($ledgerError) : attribution annulée, $SamAccountName retiré de $GroupName"
+    }
 
     $result.Status = "Success"
     Write-Host "=== Accès JIT accordé : $SamAccountName -> $GroupName jusqu'au $($result.ExpiresAt) ===" -ForegroundColor Green
