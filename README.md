@@ -11,7 +11,8 @@ une appartenance à un groupe à privilège accordée pour une durée limitée, 
 automatiquement à l'expiration) et le **coffre-fort de secrets** (stockage chiffré d'un mot de
 passe de compte de service, retrait tracé, rotation réelle côté AD après usage) — le genre de
 mécanismes qu'industrialisent des outils du marché (CyberArk, HashiCorp Vault, BeyondTrust),
-construits ici eux-mêmes.
+construits ici eux-mêmes. Une **revue des comptes à privilèges** complète les deux volets : qui
+détient déjà un rôle d'administration, et avec quel type de compte.
 
 Active Directory n'a pas de mécanisme natif d'appartenance à groupe à durée limitée simple
 d'accès — la vraie fonctionnalité PAM de Microsoft (Privileged Access Management dans
@@ -33,7 +34,7 @@ réelle et courante en entreprise avant l'adoption d'un outil PAM du marché.
 
 | Script | Rôle |
 |---|---|
-| [`Grant-JitAccess.ps1`](Grant-JitAccess.ps1) | Ajoute une personne à un groupe à privilège pour une durée donnée, avec justification obligatoire, et l'enregistre dans le registre |
+| [`Grant-JitAccess.ps1`](Grant-JitAccess.ps1) | Ajoute une personne à un groupe à privilège pour une durée donnée, avec justification obligatoire, après contrôle de la politique ([`jit-policy.json`](jit-policy.json)), et l'enregistre dans le registre |
 | [`Revoke-ExpiredJitAccess.ps1`](Revoke-ExpiredJitAccess.ps1) | Retire l'accès de toutes les lignes du registre dont l'expiration est dépassée |
 
 `Revoke-ExpiredJitAccess.ps1` est pensé pour tourner périodiquement (tâche planifiée en
@@ -43,8 +44,9 @@ laissé un accès de test expirer.
 ### ▶️ Utilisation
 
 ```powershell
-# Accorder un accès de 2 minutes (court exprès, pour observer l'expiration sans attendre)
-.\Grant-JitAccess.ps1 -SamAccountName "jdupont" -GroupName "PAM-Privileged-Test" -DurationMinutes 2 -Reason "Test JIT"
+# Accorder un accès de 2 minutes (court exprès, pour observer l'expiration sans attendre),
+# à un compte d'administration dédié, approuvé par une autre personne
+.\Grant-JitAccess.ps1 -SamAccountName "adm-mfabre" -GroupName "PAM-Privileged-Test" -DurationMinutes 2 -Reason "Test JIT" -ApprovedBy "kdupuis"
 
 # Attendre l'expiration, puis :
 .\Revoke-ExpiredJitAccess.ps1
@@ -52,6 +54,32 @@ laissé un accès de test expirer.
 
 Chaque script demande les identifiants du bind AD interactivement (`Get-Credential`) s'ils ne
 sont pas fournis via `-Credential`.
+
+### 🛡️ Politique d'attribution
+
+[`jit-policy.json`](jit-policy.json) fixe, par groupe (ou par défaut), trois règles vérifiées **avant
+toute écriture dans l'annuaire** :
+
+| Règle | Pourquoi |
+|---|---|
+| Durée maximale (`MaxDurationMinutes`, 30 min pour `PAM-Privileged-Test`, 60 par défaut) | un accès juste-à-temps reste court |
+| Approbateur obligatoire (`-ApprovedBy`), distinct du bénéficiaire et de celui qui accorde l'accès | principe des 4 yeux : personne ne s'accorde seul un privilège |
+| Compte d'administration dédié (`^adm-`) | un privilège ne se pose pas sur le compte qui sert aussi à la messagerie et à la navigation |
+
+Une demande non conforme est refusée (`Status = Refused`) avec tous ses motifs, sans rien modifier.
+Le registre gagne une colonne `ApprovedBy` ; les lignes antérieures sont conservées. Cas testés
+(sous Windows PowerShell 5.1 et PowerShell 7) :
+
+| Demande | Résultat |
+|---|---|
+| `jdupont`, sans approbateur | refusée : compte nominatif ; approbateur requis |
+| `adm-mfabre`, 120 min, approuvée par `kdupuis` | refusée : durée 120 min > maximum 30 min |
+| `adm-mfabre`, approuvée par `mfabre` | refusée : le bénéficiaire ne peut pas approuver sa propre demande |
+| `adm-mfabre`, approuvée par `kdupuis`, accordée avec le compte de `kdupuis` | refusée : l'approbateur ne peut pas être celui qui accorde l'accès |
+| `adm-mfabre`, 2 min, approuvée par `kdupuis` | conforme : passe la politique, puis l'attribution AD |
+
+L'exemple de bout en bout ci-dessous (`jdupont`, avant la politique) serait aujourd'hui refusé : c'est
+précisément le cas que la règle du compte dédié écarte.
 
 **`PAM-Privileged-Test`** est un groupe dédié à ce lab, créé manuellement au préalable dans
 `OU=Applications` ou équivalent — ce script ne crée jamais le groupe cible : un groupe à
@@ -171,6 +199,41 @@ ensuite — change réellement le mot de passe côté AD, pas seulement côté c
   cosmétique.
 - Chiffrement/déchiffrement AES-256 testés en local (round-trip correct, mauvaise clé rejetée)
   avant tout test contre le lab réel.
+
+## 3️⃣ Revue des comptes à privilèges
+
+Le JIT encadre l'accès qu'on accorde. Encore faut-il savoir **qui détient déjà** un privilège, et
+avec quel compte. [`Get-PrivilegedAccountReview.ps1`](Get-PrivilegedAccountReview.ps1) croise, sans accès
+à l'annuaire, l'audit des rôles, l'inventaire des comptes et le registre des comptes techniques
+(catalogue des comptes `Admin`, `Service`, `Builtin`, `Test`, avec leur propriétaire). Par défaut, il
+lit les données d'exemple d'[IAM-Access-Recertification](https://github.com/Anne-LaureS/IAM-Access-Recertification).
+
+```powershell
+.\Get-PrivilegedAccountReview.ps1
+```
+
+Contrôles : privilège porté par un compte nominatif, compte privilégié absent du catalogue, compte
+d'administration ou de service sans propriétaire, compte dormant (`-DormantDays`, 90 jours),
+compte désactivé qui garde des rôles, compte de test actif.
+
+Sur le lab ([`Privileged_Account_Review.csv`](Privileged_Account_Review.csv)) : **32 comptes examinés,
+14 conformes, 18 à traiter**.
+
+| Constat | Comptes | Exemples |
+|---|---|---|
+| Compte nominatif avec un rôle Admin | 15 | `bhenry` et `cdurand` (CoreBanking-Admin), `naubert` (IT-Admin, Security-Admin), `eriou` (CoreBanking-Admin, Dev-Admin) |
+| Compte privilégié absent du catalogue | 1 | `legacy-admin` (CoreBanking-Admin) |
+| Compte de test actif | 2 | `btest`, `svc-vault-test` |
+| Conformes | 14 | les 7 comptes `adm-*` dédiés, les 4 comptes de service, les comptes intégrés |
+
+Sur 23 comptes qui détiennent un rôle Admin, seuls les 7 comptes `adm-*` sont des comptes
+d'administration dédiés et catalogués. La remédiation est double : créer un compte `adm-` pour
+chacun des 15 comptes nominatifs, puis n'accorder les rôles Admin que par JIT, sous la politique
+ci-dessus.
+
+Limite : l'annuaire du lab n'enregistre presque aucune date de connexion. Le contrôle « jamais
+connecté » est donc désactivé par défaut (`-FlagNeverLoggedOn` pour l'activer) : il signalerait presque
+tous les comptes, sans rien apprendre.
 
 ## 🔐 Précautions communes
 

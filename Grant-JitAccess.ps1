@@ -15,6 +15,15 @@
     avec ses délégations réelles, ce script ne gère que l'appartenance temporaire, pas la
     création de périmètres à privilège.
 
+    Politique (jit-policy.json), vérifiée AVANT toute écriture dans l'annuaire :
+      - durée maximale par groupe (MaxDurationMinutes) ;
+      - approbateur obligatoire (RequireApprover), distinct du bénéficiaire et de celui qui
+        accorde l'accès : principe des 4 yeux ;
+      - compte d'administration dédié obligatoire (RequireAdminAccount, AdminAccountPattern) :
+        un privilège ne s'accorde pas à un compte nominatif qui sert aussi à la messagerie et à
+        la navigation.
+    Une demande non conforme est refusée (Status = Refused) avec la liste des motifs.
+
 .PARAMETER SamAccountName
     Compte à qui accorder l'accès temporaire.
 
@@ -40,8 +49,15 @@
     Registre des accords JIT. JIT_Access_Ledger.csv par défaut, créé avec ses en-têtes s'il
     n'existe pas encore.
 
+.PARAMETER ApprovedBy
+    Personne qui a approuvé la demande (exigé si la politique du groupe le demande).
+
+.PARAMETER PolicyJson
+    Politique d'attribution (jit-policy.json à côté du script par défaut). Absente : aucune
+    politique appliquée, avec un avertissement.
+
 .EXAMPLE
-    .\Grant-JitAccess.ps1 -SamAccountName "jdupont" -GroupName "PAM-Privileged-Test" -DurationMinutes 2 -Reason "Test JIT"
+    .\Grant-JitAccess.ps1 -SamAccountName "adm-mfabre" -GroupName "PAM-Privileged-Test" -DurationMinutes 2 -Reason "Test JIT" -ApprovedBy "kdupuis"
 #>
 
 [CmdletBinding()]
@@ -62,7 +78,11 @@ param(
 
     [System.Management.Automation.PSCredential]$Credential,
 
-    [string]$LedgerCsv = "JIT_Access_Ledger.csv"
+    [string]$LedgerCsv = "JIT_Access_Ledger.csv",
+
+    [string]$ApprovedBy,
+
+    [string]$PolicyJson = (Join-Path $PSScriptRoot "jit-policy.json")
 )
 
 # -Encoding UTF8 ajoute le BOM sous Windows PowerShell 5.1 mais pas sous PowerShell 7+, où
@@ -79,9 +99,47 @@ $result = [PSCustomObject]@{
     Error          = ""
 }
 
+function Get-SamPart([string]$Name) { if ($Name) { ($Name -split '\\')[-1] } else { '' } }
+
 try {
+    # --- Politique : vérifiée avant toute écriture (et avant même la demande d'identifiants) ---
+    $policy = $null
+    if (Test-Path $PolicyJson) {
+        $p = Get-Content $PolicyJson -Raw -Encoding UTF8 | ConvertFrom-Json
+        $policy = @($p.Groups | Where-Object { $_.Group -eq $GroupName })[0]
+        if (-not $policy) { $policy = $p.Default }
+        $adminPattern = $p.AdminAccountPattern
+    } else {
+        Write-Warning "Politique introuvable ($PolicyJson) : aucune règle d'attribution appliquée."
+    }
+
+    $violations = [System.Collections.Generic.List[string]]::new()
+    if ($policy) {
+        if ($DurationMinutes -gt $policy.MaxDurationMinutes) {
+            $violations.Add("durée $DurationMinutes min > maximum $($policy.MaxDurationMinutes) min pour $GroupName")
+        }
+        if ($policy.RequireAdminAccount -and $SamAccountName -notmatch $adminPattern) {
+            $violations.Add("compte nominatif : un privilège s'accorde à un compte d'administration dédié ($adminPattern)")
+        }
+        if ($policy.RequireApprover) {
+            if (-not $ApprovedBy) { $violations.Add("approbateur requis (-ApprovedBy)") }
+            elseif ((Get-SamPart $ApprovedBy) -eq (Get-SamPart $SamAccountName) -or
+                    (Get-SamPart $ApprovedBy) -eq ((Get-SamPart $SamAccountName) -replace $adminPattern, '')) {
+                $violations.Add("le bénéficiaire ne peut pas approuver sa propre demande")
+            }
+        }
+    }
+    if ($violations.Count) {
+        $result.Status = "Refused"
+        throw "Demande refusée par la politique : $($violations -join ' ; ')"
+    }
+
     if (-not $Credential) {
         $Credential = Get-Credential -Message "Identifiants pour le bind sur $Server"
+    }
+    if ($policy -and $policy.RequireApprover -and (Get-SamPart $ApprovedBy) -eq (Get-SamPart $Credential.UserName)) {
+        $result.Status = "Refused"
+        throw "Demande refusée par la politique : l'approbateur ne peut pas être celui qui accorde l'accès (4 yeux)"
     }
 
     Add-ADPrincipalGroupMembership -Identity $SamAccountName -MemberOf $GroupName -Server $Server -Credential $Credential -ErrorAction Stop
@@ -93,22 +151,27 @@ try {
 
     $ledgerRows = if (Test-Path $LedgerCsv) { @(Import-Csv $LedgerCsv) } else { @() }
     $ledgerRows += [PSCustomObject]@{
-        Person    = $SamAccountName
-        Group     = $GroupName
-        GrantedAt = $result.GrantedAt
-        ExpiresAt = $result.ExpiresAt
-        Reason    = $Reason
-        GrantedBy = $Credential.UserName
-        Status    = "Active"
+        Person     = $SamAccountName
+        Group      = $GroupName
+        GrantedAt  = $result.GrantedAt
+        ExpiresAt  = $result.ExpiresAt
+        Reason     = $Reason
+        GrantedBy  = $Credential.UserName
+        ApprovedBy = $ApprovedBy
+        Status     = "Active"
     }
-    $ledgerRows | Export-Csv $LedgerCsv -NoTypeInformation -Encoding $csvEncoding
+    # Colonnes explicites : les lignes d'un registre antérieur (sans ApprovedBy) sont conservées,
+    # Export-Csv ne retenant sinon que les colonnes de la première ligne.
+    $ledgerRows | Select-Object Person, Group, GrantedAt, ExpiresAt, Reason, GrantedBy, ApprovedBy, Status |
+        Export-Csv $LedgerCsv -NoTypeInformation -Encoding $csvEncoding
 
     $result.Status = "Success"
     Write-Host "=== Accès JIT accordé : $SamAccountName -> $GroupName jusqu'au $($result.ExpiresAt) ===" -ForegroundColor Green
 }
 catch {
     $result.Error = $_.Exception.Message
-    Write-Host "ERREUR Grant-JitAccess $SamAccountName -> $GroupName : $($_.Exception.Message)" -ForegroundColor Red
+    $label = if ($result.Status -eq "Refused") { "REFUSÉ" } else { "ERREUR" }
+    Write-Host "$label Grant-JitAccess $SamAccountName -> $GroupName : $($_.Exception.Message)" -ForegroundColor Red
 }
 
 $result
