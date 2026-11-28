@@ -1,0 +1,18 @@
+{
+  "Comment": "Politique d'attribution juste-à-temps, appliquée par Grant-JitAccess.ps1 avant toute écriture dans l'annuaire. Un groupe absent de Groups suit la politique Default.",
+  "AdminAccountPattern": "^adm-",
+  "Default": {
+    "MaxDurationMinutes": 60,
+    "RequireApprover": true,
+    "RequireAdminAccount": true
+  },
+  "Groups": [
+    {
+      "Group": "PAM-Privileged-Test",
+      "MaxDurationMinutes": 30,
+      "RequireApprover": true,
+      "RequireAdminAccount": true,
+      "Comment": "Groupe à privilège de test du lab."
+    }
+  ]
+}
