@@ -1,4 +1,4 @@
-# Bastion d'administration : sessions à privilèges contrôlées et enregistrées
+# 🏰 Bastion d'administration : sessions à privilèges contrôlées et enregistrées
 
 ![Apache Guacamole](https://img.shields.io/badge/Apache%20Guacamole-1.5.5-578B34?style=for-the-badge)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)
@@ -23,7 +23,7 @@ peut, et son mot de passe ne sort jamais du coffre.
 | Contrôle | `Test-BastionSessions.ps1` vérifie que chaque session a un ticket valide et un enregistrement, et qu'aucune connexion RDP au DC ne contourne le bastion |
 | Détection en temps réel | un agent Wazuh sur DC1 envoie le journal Sécurité au SIEM du lab : toute session RDP ouverte par un autre compte qu'`adm-bastion-dc` déclenche une alerte de niveau 12 dans les secondes qui suivent |
 
-## Architecture
+## 🏗️ Architecture
 
 ```mermaid
 flowchart LR
@@ -35,7 +35,7 @@ flowchart LR
     X["Compte d'administration<br/>humain (adm-*)"] -.-x|RDP direct refusé| DC
 ```
 
-## Parcours d'une session
+## 🧭 Parcours d'une session
 
 1. **Demande et accord.** Une personne habilitée accorde la session :
    ```powershell
@@ -81,7 +81,7 @@ Droits relevés sur DC1 :
 | Membres effectifs d'Administrateurs | `adm-bastion-dc` (sous coffre, via le bastion) ; `Administrateur`, `kamenjah` (accès de secours) |
 | Comptes d'administration humains (`adm-*`) | aucun n'est administrateur : RDP refusé |
 
-## Contrôle des sessions
+## 🔍 Contrôle des sessions
 
 ```powershell
 .\Test-BastionSessions.ps1 -CheckDirectRdp -Credential (Import-Clixml $env:USERPROFILE\.lab-ad-cred.xml)
@@ -99,7 +99,7 @@ Résultat sur le lab ([`Bastion_Session_Audit.csv`](Bastion_Session_Audit.csv)) 
 Statuts possibles : Conforme, Hors ticket (pas de ticket, ou session hors de sa période), Sans
 enregistrement, Accès de secours (compte local `guacadmin`), et pour le DC : RDP hors bastion.
 
-### Détection en temps réel (Wazuh)
+### 🚨 Détection en temps réel (Wazuh)
 
 Le contrôle ci-dessus se lance à la demande. Entre deux contrôles, le SIEM Wazuh du
 [lab Kubernetes](https://github.com/Anne-LaureS/Kubernetes-Kind-HA-Lab#-agent-windows-sur-le-contrôleur-de-domaine--alerte--rdp-hors-bastion-)
@@ -123,7 +123,7 @@ Les règles, leur test automatisé (une session du bastion en Kerberos et en NTL
 un refus, une ouverture de session réseau) et le raccordement de l'agent sont décrits dans le lab
 Kubernetes.
 
-## Mise en place
+## 🛠️ Mise en place
 
 | Étape | Commande |
 |---|---|
@@ -143,7 +143,7 @@ Kubernetes.
   `${HISTORY_PATH}/${HISTORY_UUID}`), que Guacamole relit pour la lecture depuis l'historique.
   Ce dossier, comme `.env` et `okta-idp-metadata.xml`, n'est jamais versionné.
 
-## Limites
+## ⚠️ Limites
 
 - Le bastion tourne sur le poste d'administration : pour le DC, les deux ont la même adresse. Le
   verrouillage repose donc sur les droits (seul le compte du bastion peut ouvrir une session à
