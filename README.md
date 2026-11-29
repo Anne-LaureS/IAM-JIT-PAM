@@ -31,7 +31,7 @@ reste du portfolio — géré au quotidien par
 standard, ce repo pour l'accès à privilège (temporaire ou secret partagé). Phase 4 (PAM) de
 [IAM-Governance-Roadmap](https://github.com/Anne-LaureS/IAM-Governance-Roadmap).
 
-## 1️⃣ Volet 1 — Accès juste-à-temps
+## 1️⃣ Volet 1 — Accès juste-à-temps (Just-In-Time access)
 
 Un registre des accords + un script de révocation à exécuter périodiquement — une pratique
 réelle et courante en entreprise avant l'adoption d'un outil PAM du marché.
