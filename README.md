@@ -67,6 +67,8 @@ l'accès, termine avec le code `0`, et le groupe est vide :
 2026-11-29 17:40:03  JIT : 1 accès échu(s) traité(s) (adm-mfabre -> PAM-Privileged-Test)
 ```
 
+![Tâche planifiée « IAM-JIT-PAM - révocations » : toutes les 5 minutes, dernière exécution réussie (0x0)](screenshots/revocation-planifiee-tache.png)
+
 ### ▶️ Utilisation
 
 ```powershell
