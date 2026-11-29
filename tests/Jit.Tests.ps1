@@ -9,6 +9,8 @@ BeforeAll {
         $base = @{ SamAccountName = 'adm-mfabre'; GroupName = 'PAM-Privileged-Test'; DurationMinutes = 15
                    Reason = 'Maintenance'; ApprovedBy = 'kdupuis'; Credential = $cred }
         foreach ($k in $p.Keys) { $base[$k] = $p[$k] }
+        # Compte qui écrit dans l'annuaire, donné par son nom dans les données des cas de test.
+        if ($base.ContainsKey('CredentialUser')) { $base.Credential = New-TestCredential $base.CredentialUser; $base.Remove('CredentialUser') }
         (Invoke-Script "$Root\Grant-JitAccess.ps1" $base).Output
     }
 }
@@ -30,6 +32,7 @@ Describe 'Politique d''attribution (jit-policy.json)' {
         @{ Case = 'l''auto-approbation (compte nominatif du bénéficiaire)'; P = @{ ApprovedBy = 'mfabre' }; Message = 'propre demande' }
         @{ Case = 'l''auto-approbation (même compte, avec domaine)'; P = @{ ApprovedBy = 'SOCIETY\adm-mfabre' }; Message = 'propre demande' }
         @{ Case = 'l''approbateur qui accorde lui-même l''accès'; P = @{ ApprovedBy = 'operateur' }; Message = '4 yeux' }
+        @{ Case = 'l''approbateur qui lance le script (JIT exécuté par son compte de service)'; P = @{ ApprovedBy = $env:USERNAME; CredentialUser = 'SOCIETY\svc-jit-pam' }; Message = '4 yeux' }
     ) {
         $r = Grant $P
         $r.Status | Should -Be 'Refused'
@@ -60,6 +63,14 @@ Describe 'Attribution et registre' {
         $l[0].Status | Should -Be 'Active'
         $l[0].ApprovedBy | Should -Be 'kdupuis'
         $l[0].GrantedBy | Should -Be 'SOCIETY\operateur'
+        $l[0].Operator | Should -Be "$env:USERDOMAIN\$env:USERNAME"
+    }
+
+    It 'avec le compte de service du JIT, garde la personne qui a lancé l''attribution' {
+        (Grant @{ Credential = (New-TestCredential 'SOCIETY\svc-jit-pam') }).Status | Should -Be 'Success'
+        $l = @(Import-Csv JIT_Access_Ledger.csv)
+        $l[0].GrantedBy | Should -Be 'SOCIETY\svc-jit-pam'
+        $l[0].Operator | Should -Be "$env:USERDOMAIN\$env:USERNAME"
     }
 
     It 'conserve un registre d''une seule ligne à l''ancien format (sans ApprovedBy)' {

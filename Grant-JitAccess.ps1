@@ -17,8 +17,8 @@
 
     Politique (jit-policy.json), vérifiée AVANT toute écriture dans l'annuaire :
       - durée maximale par groupe (MaxDurationMinutes) ;
-      - approbateur obligatoire (RequireApprover), distinct du bénéficiaire et de celui qui
-        accorde l'accès : principe des 4 yeux ;
+      - approbateur obligatoire (RequireApprover), distinct du bénéficiaire, du compte qui écrit
+        dans l'annuaire et de la personne qui lance le script : principe des 4 yeux ;
       - compte d'administration dédié obligatoire (RequireAdminAccount, AdminAccountPattern) :
         un privilège ne s'accorde pas à un compte nominatif qui sert aussi à la messagerie et à
         la navigation.
@@ -43,7 +43,10 @@
     Contrôleur de domaine cible. DC1.society.local par défaut.
 
 .PARAMETER Credential
-    Identifiants pour le bind AD. Si omis, demandés interactivement.
+    Identifiants pour le bind AD. Si omis, demandés interactivement. En exploitation : le compte
+    de service du JIT (svc-jit-pam), retiré du coffre, qui n'a que le droit de modifier les
+    membres des groupes gérés par le JIT. Le registre garde aussi la personne qui lance le script
+    (colonne Operator) : avec un compte de service, GrantedBy ne la désigne plus.
 
 .PARAMETER LedgerCsv
     Registre des accords JIT. JIT_Access_Ledger.csv par défaut, créé avec ses en-têtes s'il
@@ -137,7 +140,11 @@ try {
     if (-not $Credential) {
         $Credential = Get-Credential -Message "Identifiants pour le bind sur $Server"
     }
-    if ($policy -and $policy.RequireApprover -and (Get-SamPart $ApprovedBy) -eq (Get-SamPart $Credential.UserName)) {
+    # Personne qui lance le script : distincte du compte qui écrit dans l'annuaire quand le JIT
+    # s'exécute avec son compte de service.
+    $operator = "$env:USERDOMAIN\$env:USERNAME"
+    if ($policy -and $policy.RequireApprover -and
+        (Get-SamPart $ApprovedBy) -in @((Get-SamPart $Credential.UserName), (Get-SamPart $operator))) {
         $result.Status = "Refused"
         throw "Demande refusée par la politique : l'approbateur ne peut pas être celui qui accorde l'accès (4 yeux)"
     }
@@ -162,10 +169,11 @@ try {
             GrantedBy  = $Credential.UserName
             ApprovedBy = $ApprovedBy
             Status     = "Active"
+            Operator   = $operator
         }
-        # Colonnes explicites : les lignes d'un registre antérieur (sans ApprovedBy) sont conservées,
-        # Export-Csv ne retenant sinon que les colonnes de la première ligne.
-        $ledgerRows | Select-Object Person, Group, GrantedAt, ExpiresAt, Reason, GrantedBy, ApprovedBy, Status |
+        # Colonnes explicites : les lignes d'un registre antérieur (sans ApprovedBy ni Operator) sont
+        # conservées, Export-Csv ne retenant sinon que les colonnes de la première ligne.
+        $ledgerRows | Select-Object Person, Group, GrantedAt, ExpiresAt, Reason, GrantedBy, ApprovedBy, Status, Operator |
             Export-Csv $LedgerCsv -NoTypeInformation -Encoding $csvEncoding -ErrorAction Stop
     }
     catch {
