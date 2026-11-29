@@ -5,6 +5,8 @@
 ![PAM](https://img.shields.io/badge/PAM-Just--In--Time%20Access-0d1117?style=for-the-badge)
 ![Vault](https://img.shields.io/badge/PAM-Secrets%20Vault-0d1117?style=for-the-badge)
 [![Licence MIT](https://img.shields.io/badge/Licence-MIT-0d1117?style=for-the-badge)](LICENSE)
+![PAM](https://img.shields.io/badge/PAM-Bastion%20Guacamole-0d1117?style=for-the-badge)
+![Okta](https://img.shields.io/badge/Okta-SAML%20%C2%B7%20MFA-007DC1?style=for-the-badge&logo=okta&logoColor=white)
 
 Trois volets PAM (Privileged Access Management) du portfolio : l'accès **juste-à-temps** (JIT —
 une appartenance à un groupe à privilège accordée pour une durée limitée, révoquée
@@ -27,25 +29,6 @@ reste du portfolio — géré au quotidien par
 [IAM-JML-Lifecycle](https://github.com/Anne-LaureS/IAM-JML-Lifecycle) pour l'appartenance
 standard, ce repo pour l'accès à privilège (temporaire ou secret partagé). Phase 4 (PAM) de
 [IAM-Governance-Roadmap](https://github.com/Anne-LaureS/IAM-Governance-Roadmap).
-
-## 3️⃣ Volet 3 — Bastion d'administration
-
-L'administration du contrôleur de domaine passe par un bastion **Apache Guacamole** ([`bastion-lab/`](bastion-lab/README.md)) :
-connexion par Okta avec deux facteurs, session accordée juste à temps avec motif et approbateur, mot de
-passe du compte d'administration **injecté depuis le coffre** sans être montré puis changé en fin de
-session, session **enregistrée**. Sur DC1, aucun compte d'administration humain ne peut ouvrir de session
-à distance : seul le compte réservé au bastion le peut.
-
-![Session RDP sur DC1 à travers le bastion](screenshots/bastion-session-dc1.png)
-
-| Script | Rôle |
-|---|---|
-| [`Grant-BastionSession.ps1`](bastion-lab/Grant-BastionSession.ps1) | accorde une session : politique (durée, approbateur), secret retiré du coffre, connexion visible de la seule personne autorisée |
-| [`Revoke-ExpiredBastionSessions.ps1`](bastion-lab/Revoke-ExpiredBastionSessions.ps1) | à l'échéance : coupe la session, supprime la connexion, fait tourner le mot de passe |
-| [`Test-BastionSessions.ps1`](bastion-lab/Test-BastionSessions.ps1) | contrôle : ticket valide et enregistrement pour chaque session, aucun RDP au DC hors bastion |
-
-Sur le lab : 4 sessions sur 4 conformes, et toutes les ouvertures de session RDP de DC1 sont celles du
-compte du bastion.
 
 ## 1️⃣ Volet 1 — Accès juste-à-temps
 
@@ -242,7 +225,28 @@ ensuite — change réellement le mot de passe côté AD, pas seulement côté c
 - Chiffrement/déchiffrement AES-256 testés en local (round-trip correct, mauvaise clé rejetée)
   avant tout test contre le lab réel.
 
-## 3️⃣ Revue des comptes à privilèges
+## 3️⃣ Volet 3 — Bastion d'administration
+
+<p align="center"><img src="screenshots/logo-apache-guacamole.png" alt="Apache Guacamole" width="260"><br><sub>Logo : marque de The Apache Software Foundation</sub></p>
+
+L'administration du contrôleur de domaine passe par un bastion **Apache Guacamole** ([`bastion-lab/`](bastion-lab/README.md)) :
+connexion par Okta avec deux facteurs, session accordée juste à temps avec motif et approbateur, mot de
+passe du compte d'administration **injecté depuis le coffre** sans être montré puis changé en fin de
+session, session **enregistrée**. Sur DC1, aucun compte d'administration humain ne peut ouvrir de session
+à distance : seul le compte réservé au bastion le peut.
+
+![Session RDP sur DC1 à travers le bastion](screenshots/bastion-session-dc1.png)
+
+| Script | Rôle |
+|---|---|
+| [`Grant-BastionSession.ps1`](bastion-lab/Grant-BastionSession.ps1) | accorde une session : politique (durée, approbateur), secret retiré du coffre, connexion visible de la seule personne autorisée |
+| [`Revoke-ExpiredBastionSessions.ps1`](bastion-lab/Revoke-ExpiredBastionSessions.ps1) | à l'échéance : coupe la session, supprime la connexion, fait tourner le mot de passe |
+| [`Test-BastionSessions.ps1`](bastion-lab/Test-BastionSessions.ps1) | contrôle : ticket valide et enregistrement pour chaque session, aucun RDP au DC hors bastion |
+
+Sur le lab : 4 sessions sur 4 conformes, et toutes les ouvertures de session RDP de DC1 sont celles du
+compte du bastion.
+
+## 4️⃣ Revue des comptes à privilèges
 
 Le JIT encadre l'accès qu'on accorde. Encore faut-il savoir **qui détient déjà** un privilège, et
 avec quel compte. [`Get-PrivilegedAccountReview.ps1`](Get-PrivilegedAccountReview.ps1) croise, sans accès
