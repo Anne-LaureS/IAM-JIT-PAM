@@ -67,13 +67,13 @@ switch ($Action) {
         Invoke-Compose @('up', '-d')
         Write-Host 'Attente de Guacamole...' -ForegroundColor DarkGray
         $deadline = (Get-Date).AddMinutes(3)
-        do { Start-Sleep 5; try { $ok = (Invoke-WebRequest -UseBasicParsing "$baseUrl/" -TimeoutSec 5).StatusCode -eq 200 } catch { $ok = $false } } while (-not $ok -and (Get-Date) -lt $deadline)
+        do { Start-Sleep 5; try { $ok = (Invoke-WebRequest -UseBasicParsing -Uri "$baseUrl/" -TimeoutSec 5).StatusCode -eq 200 } catch { $ok = $false } } while (-not $ok -and (Get-Date) -lt $deadline)
         if (-not $ok) { throw "Guacamole ne répond pas sur $baseUrl" }
         # Le schéma crée guacadmin / guacadmin : tant que ce mot de passe par défaut fonctionne, on le
         # remplace (test à chaque démarrage, pas seulement au premier : un premier lancement interrompu
         # ne doit pas le laisser en place).
         $tok = $null
-        try { $tok = Invoke-RestMethod -Method Post "$baseUrl/api/tokens" -Body @{ username = 'guacadmin'; password = 'guacadmin' } } catch { }
+        try { $tok = Invoke-RestMethod -Method Post "$baseUrl/api/tokens" -Body @{ username = 'guacadmin'; password = 'guacadmin' } } catch { Write-Verbose 'Mot de passe par défaut déjà remplacé' }
         if ($tok) {
             $body = @{ oldPassword = 'guacadmin'; newPassword = (Get-EnvValue 'GUACADMIN_PASSWORD') } | ConvertTo-Json
             Invoke-RestMethod -Method Put "$baseUrl/api/session/data/$($tok.dataSource)/users/guacadmin/password?token=$($tok.authToken)" -ContentType 'application/json' -Body $body | Out-Null

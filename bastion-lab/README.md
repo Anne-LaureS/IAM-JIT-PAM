@@ -62,7 +62,9 @@ flowchart LR
 4. **Fin de la session.** À l'échéance, `Revoke-ExpiredBastionSessions.ps1` (à planifier) coupe la
    session en cours, supprime la connexion et fait tourner le mot de passe d'`adm-bastion-dc` dans
    l'AD et dans le coffre : le mot de passe injecté ne vaut plus rien. `-Ticket` ferme une session
-   avant l'échéance.
+   avant l'échéance. Si l'AD refuse la rotation, la session passe à `RotationPending` : le mot de
+   passe injecté reste valable, la rotation est donc retentée à chaque passage jusqu'à réussir, et
+   le script se termine avec le code 1 pour que la tâche planifiée le signale.
 
 **Le contournement est refusé.** Un compte d'administration humain, avec son mot de passe correct, ne
 peut pas ouvrir de session RDP sur le DC :

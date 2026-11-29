@@ -76,8 +76,8 @@ $rows = @($rows)
 if ($CheckDirectRdp) {
     if (-not $Credential) { $Credential = Get-Credential -Message "Identifiants pour lire le journal de $Server" }
     $since = (Get-Date).AddDays(-$Days)
-    $logons = Invoke-Command -ComputerName $Server -Credential $Credential -ArgumentList $since -ScriptBlock { param($since)
-        Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4624; StartTime = $since } -ErrorAction SilentlyContinue |
+    $logons = Invoke-Command -ComputerName $Server -Credential $Credential -ScriptBlock {
+        Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4624; StartTime = $using:since } -ErrorAction SilentlyContinue |
             Where-Object { $_.Properties[8].Value -eq 10 } |
             ForEach-Object { [PSCustomObject]@{ Time = $_.TimeCreated; Account = $_.Properties[5].Value; Source = $_.Properties[18].Value } } }
     foreach ($l in @($logons)) {

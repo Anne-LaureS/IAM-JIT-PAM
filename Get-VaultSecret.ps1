@@ -73,7 +73,9 @@ try {
     }
 
     $result.SamAccountName = $entry.SamAccountName
-    $result.Secret = ConvertTo-SecureString -String $entry.EncryptedSecret -Key $keyBytes
+    # -ErrorAction Stop : avec une autre clé, le déchiffrement échoue par une erreur non bloquante ;
+    # sans lui, le retrait serait consigné et annoncé réussi avec un secret vide.
+    $result.Secret = ConvertTo-SecureString -String $entry.EncryptedSecret -Key $keyBytes -ErrorAction Stop
 
     # @(if ...) : un registre d'une seule ligne ne doit pas revenir comme un objet seul (« += » échouerait).
     $ledgerRows = @(if (Test-Path $CheckoutLedgerCsv) { Import-Csv $CheckoutLedgerCsv })

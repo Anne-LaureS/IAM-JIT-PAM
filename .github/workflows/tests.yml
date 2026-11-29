@@ -1,0 +1,62 @@
+# Tests des scripts : coffre, accès juste-à-temps, bastion (annuaire et API du bastion simulés),
+# revue des comptes à privilèges rejouée, analyse statique. Sous Windows PowerShell 5.1 et sous
+# PowerShell 7 : les scripts doivent donner le même résultat dans les deux.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  pester:
+    name: Pester (${{ matrix.shell == 'powershell' && 'Windows PowerShell 5.1' || 'PowerShell 7' }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+        working-directory: IAM-JIT-PAM
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: IAM-JIT-PAM
+
+      # Données d'exemple lues par Get-PrivilegedAccountReview.ps1 (dépôt voisin, public).
+      - uses: actions/checkout@v4
+        with:
+          repository: Anne-LaureS/IAM-Access-Recertification
+          path: IAM-Access-Recertification
+
+      - name: Modules de test (versions figées)
+        run: |
+          [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          Install-Module Pester -RequiredVersion 6.2.0 -Scope CurrentUser -Force -SkipPublisherCheck -AllowClobber
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force
+
+      - name: Tests
+        run: |
+          Import-Module Pester -RequiredVersion 6.2.0
+          $PSVersionTable.PSVersion
+          $c = New-PesterConfiguration
+          $c.Run.Path = 'tests'
+          $c.Run.Exit = $true
+          $c.Output.Verbosity = 'Detailed'
+          $c.TestResult.Enabled = $true
+          $c.TestResult.OutputPath = 'test-results.xml'
+          Invoke-Pester -Configuration $c
+
+      - name: Résultats
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultats-${{ matrix.shell }}
+          path: IAM-JIT-PAM/test-results.xml

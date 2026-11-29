@@ -42,23 +42,39 @@ param(
     [string]$KeyFile = "vault.key"
 )
 
+function Get-SecureRandomIndex([int]$Maximum) {
+    # Tirage uniforme dans [0, Maximum) par le générateur cryptographique du système : Get-Random
+    # (System.Random) est prévisible et ne convient pas à un mot de passe d'administration.
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $bytes = New-Object byte[] 4
+        $limit = [uint32]::MaxValue - ([uint32]::MaxValue % [uint32]$Maximum)   # sans biais de modulo
+        do { $rng.GetBytes($bytes); $value = [BitConverter]::ToUInt32($bytes, 0) } while ($value -ge $limit)
+        [int]($value % [uint32]$Maximum)
+    } finally { $rng.Dispose() }
+}
+
 function New-RandomPassword {
-    # Respecte la complexité AD par défaut (3 des 4 catégories), même fonction que
-    # New-Joiner.ps1 dans IAM-JML-Lifecycle.
+    # 20 caractères, les 4 catégories toujours présentes (complexité AD par défaut respectée).
     $upper   = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
     $lower   = 'abcdefghijkmnpqrstuvwxyz'
     $digits  = '23456789'
     $special = '!@#$%^&*-_+='
     $all = $upper + $lower + $digits + $special
-    $required = @(
-        $upper[(Get-Random -Maximum $upper.Length)]
-        $lower[(Get-Random -Maximum $lower.Length)]
-        $digits[(Get-Random -Maximum $digits.Length)]
-        $special[(Get-Random -Maximum $special.Length)]
-    )
-    $rest = 1..10 | ForEach-Object { $all[(Get-Random -Maximum $all.Length)] }
-    $chars = @($required + $rest) | Sort-Object { Get-Random }
-    return -join $chars
+    $chars = [System.Collections.Generic.List[char]]::new()
+    foreach ($set in $upper, $lower, $digits, $special) { $chars.Add($set[(Get-SecureRandomIndex $set.Length)]) }
+    while ($chars.Count -lt 20) { $chars.Add($all[(Get-SecureRandomIndex $all.Length)]) }
+    # Mélange de Fisher-Yates : les 4 caractères imposés ne restent pas en tête.
+    for ($i = $chars.Count - 1; $i -gt 0; $i--) {
+        $j = Get-SecureRandomIndex ($i + 1)
+        $tmp = $chars[$i]; $chars[$i] = $chars[$j]; $chars[$j] = $tmp
+    }
+    # Construit directement en SecureString : le mot de passe n'existe jamais en chaîne simple.
+    $secure = New-Object System.Security.SecureString
+    foreach ($c in $chars) { $secure.AppendChar($c) }
+    $chars.Clear()
+    $secure.MakeReadOnly()
+    $secure
 }
 
 # -Encoding UTF8 ajoute le BOM sous Windows PowerShell 5.1 mais pas sous PowerShell 7+, où
@@ -90,12 +106,13 @@ try {
         $Credential = Get-Credential -Message "Identifiants pour le bind sur $Server"
     }
 
-    $newPasswordPlain = New-RandomPassword
-    $newPasswordSecure = ConvertTo-SecureString $newPasswordPlain -AsPlainText -Force
+    $newPasswordSecure = New-RandomPassword
+
+    # Chiffré AVANT le changement dans l'annuaire : un échec ici ne laisse pas un compte dont le
+    # nouveau mot de passe n'aurait été stocké nulle part.
+    $encrypted = ConvertFrom-SecureString -SecureString $newPasswordSecure -Key $keyBytes -ErrorAction Stop
 
     Set-ADAccountPassword -Identity $entry.SamAccountName -NewPassword $newPasswordSecure -Reset -Server $Server -Credential $Credential -ErrorAction Stop
-
-    $encrypted = ConvertFrom-SecureString -SecureString $newPasswordSecure -Key $keyBytes
     $now = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
     $entry.EncryptedSecret = $encrypted
     $entry.LastRotated = $now
