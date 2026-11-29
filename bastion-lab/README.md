@@ -1,5 +1,11 @@
 # Bastion d'administration : sessions à privilèges contrôlées et enregistrées
 
+![Apache Guacamole](https://img.shields.io/badge/Apache%20Guacamole-1.5.5-578B34?style=for-the-badge)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
+![Okta](https://img.shields.io/badge/Okta-SAML%20%C2%B7%20MFA-007DC1?style=for-the-badge&logo=okta&logoColor=white)
+![PAM](https://img.shields.io/badge/PAM-Sessions%20enregistr%C3%A9es-0d1117?style=for-the-badge)
+
 <p align="center"><img src="../screenshots/logo-apache-guacamole.png" alt="Apache Guacamole" width="320"><br><sub>Logo : marque de The Apache Software Foundation</sub></p>
 
 Le bastion est le point de passage obligé de l'administration du contrôleur de domaine. Apache
