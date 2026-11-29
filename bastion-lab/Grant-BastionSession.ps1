@@ -99,7 +99,7 @@ try {
         @{ op = 'add'; path = "/connectionPermissions/$connectionId"; value = 'READ' }) | Out-Null
 }
 catch {
-    if ($connectionId) { try { Invoke-Bastion $g Delete "connections/$connectionId" | Out-Null } catch { } }
+    if ($connectionId) { try { Invoke-Bastion $g Delete "connections/$connectionId" | Out-Null } catch { Write-Verbose "Connexion $connectionId déjà absente" } }
     Write-Host "Session non accordée : $($_.Exception.Message)" -ForegroundColor Red; exit 1
 }
 finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr); $secret.Secret.Dispose() }
@@ -112,7 +112,13 @@ $ledger += [PSCustomObject][ordered]@{
     Reason = $Reason; ApprovedBy = $ApprovedBy; GrantedBy = $grantedBy; ConnectionId = $connectionId
     Status = 'Active'; RevokedAt = ''; PasswordRotated = ''
 }
-$ledger | Export-Csv $LedgerCsv -NoTypeInformation -Encoding $csvEncoding
+try {
+    $ledger | Export-Csv $LedgerCsv -NoTypeInformation -Encoding $csvEncoding
+} catch {
+    # Une session absente du registre ne serait jamais fermée : on retire la connexion.
+    try { Invoke-Bastion $g Delete "connections/$connectionId" | Out-Null } catch { Write-Verbose "Connexion $connectionId déjà absente" }
+    Write-Host "Session non accordée : registre non écrit ($($_.Exception.Message)), connexion retirée" -ForegroundColor Red; exit 1
+}
 
 Write-Host "=== Session accordée : $ticket ===" -ForegroundColor Green
 Write-Host "  $User -> $Target ($($secret.SamAccountName), mot de passe injecté, jamais montré), jusqu'à $($expires.ToString('HH:mm'))"

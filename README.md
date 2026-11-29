@@ -1,6 +1,7 @@
 # ⏱️🔒 IAM JIT PAM
 
 ![PowerShell](https://img.shields.io/badge/PowerShell-5391FE?style=for-the-badge&logo=powershell&logoColor=white)
+[![Tests](https://img.shields.io/github/actions/workflow/status/Anne-LaureS/IAM-JIT-PAM/tests.yml?branch=main&style=for-the-badge&label=Tests%205.1%20%C2%B7%207&logo=githubactions&logoColor=white)](https://github.com/Anne-LaureS/IAM-JIT-PAM/actions/workflows/tests.yml)
 ![ActiveDirectory](https://img.shields.io/badge/Active%20Directory-0078D4?style=for-the-badge&logo=windows&logoColor=white)
 ![PAM](https://img.shields.io/badge/PAM-Just--In--Time%20Access-0d1117?style=for-the-badge)
 ![Vault](https://img.shields.io/badge/PAM-Secrets%20Vault-0d1117?style=for-the-badge)
@@ -144,7 +145,11 @@ avance. Une fois l'expiration passée :
   qui a autorisé — c'est la piste d'audit du dispositif, pas un simple journal technique.
 - `Revoke-ExpiredJitAccess.ps1` ne casse jamais sur une ligne : un accès déjà retiré
   manuellement entre-temps est signalé (`ExpiredManually`) plutôt que de faire échouer le
-  traitement des autres lignes du lot.
+  traitement des autres lignes du lot. Il ne conclut à un retrait manuel qu'après avoir vérifié
+  dans l'annuaire que le compte n'est plus membre du groupe : si le retrait échoue alors que le
+  compte l'est encore, ou si l'annuaire ne répond pas, la ligne reste `Active` pour être retentée
+  au passage suivant, et le script se termine avec le code 1 pour que la tâche planifiée le
+  signale. Un privilège ne peut pas sortir du registre en restant en place.
 
 ## 2️⃣ Volet 2 — Coffre-fort de secrets
 
@@ -221,9 +226,12 @@ ensuite — change réellement le mot de passe côté AD, pas seulement côté c
   même discipline que le registre JIT.
 - `Rotate-VaultSecret.ps1` change le mot de passe réellement côté AD avant de mettre à jour le
   coffre-fort — un ancien secret retiré avant rotation cesse de fonctionner, ce n'est pas
-  cosmétique.
-- Chiffrement/déchiffrement AES-256 testés en local (round-trip correct, mauvaise clé rejetée)
-  avant tout test contre le lab réel.
+  cosmétique. Le nouveau mot de passe (20 caractères, les 4 catégories) est tiré par le
+  générateur cryptographique du système, jamais par `Get-Random`, prévisible ; il est construit
+  directement en `SecureString` et chiffré avant le changement dans l'AD : si l'AD refuse, le
+  coffre garde l'ancien secret, et un échec du chiffrement ne laisse pas un compte dont le
+  nouveau mot de passe ne serait stocké nulle part.
+- Avec une autre clé, `Get-VaultSecret.ps1` échoue : rien n'est restitué ni consigné comme retrait.
 
 ## 3️⃣ Volet 3 — Bastion d'administration
 
@@ -282,6 +290,28 @@ ci-dessus.
 Limite : l'annuaire du lab n'enregistre presque aucune date de connexion. Le contrôle « jamais
 connecté » est donc désactivé par défaut (`-FlagNeverLoggedOn` pour l'activer) : il signalerait presque
 tous les comptes, sans rien apprendre.
+
+## ✅ Tests
+
+Chaque push et chaque pull request lancent les tests ([`tests/`](tests/), Pester) sous **Windows
+PowerShell 5.1 et sous PowerShell 7**. L'annuaire et l'API du bastion ne sont pas joignables depuis
+GitHub Actions : les tests les remplacent par des doublures qui consignent chaque appel. On vérifie
+ainsi ce que chaque script aurait fait dans l'AD et dans le bastion, et surtout ce qu'il fait quand
+ils refusent ou ne répondent pas.
+
+| Fichier | Ce qu'il vérifie |
+|---|---|
+| [`Jit.Tests.ps1`](tests/Jit.Tests.ps1) | Chaque règle de `jit-policy.json` (durée maximale par groupe et par défaut, compte d'administration dédié, approbateur obligatoire, ni le bénéficiaire ni l'opérateur ne s'approuvent) refuse sans rien écrire dans l'annuaire ; registre complet, y compris à partir d'un registre d'une seule ligne à l'ancien format ; attribution annulée si le registre ne peut pas être écrit ; à l'expiration, retrait des seuls accès échus, `ExpiredManually` seulement si le compte n'est vraiment plus membre, sinon ligne gardée `Active` et retentée |
+| [`Vault.Tests.ps1`](tests/Vault.Tests.ps1) | Clé AES-256, aucun secret en clair dans `Vault.json`, restitution exacte, motif consigné à chaque retrait, remplacement d'un secret sans toucher aux autres, refus d'un secret inconnu ou d'une autre clé sans rien consigner ; rotation : même mot de passe dans l'AD et dans le coffre, 20 caractères et 4 catégories, jamais deux fois le même sur 15 rotations, coffre intact si l'AD refuse |
+| [`Bastion.Tests.ps1`](tests/Bastion.Tests.ps1) | Chaque règle de `bastion-policy.json` refuse sans appeler le bastion ni le coffre ; une session accordée injecte le compte et le mot de passe du coffre, est enregistrée (vidéo et frappes), visible de la seule personne autorisée, consignée avec son échéance ; la connexion est retirée si le droit ou le registre ne peuvent pas être écrits ; à l'échéance, session coupée, connexion supprimée, mot de passe changé, et rotation retentée (`RotationPending`) tant que l'AD la refuse ; le contrôle classe chaque session (conforme, sans enregistrement, hors ticket, accès de secours) et chaque RDP sur le DC |
+| [`Regression.Tests.ps1`](tests/Regression.Tests.ps1) | La revue des comptes à privilèges, rejouée sur les données d'exemple d'IAM-Access-Recertification, reproduit exactement [`Privileged_Account_Review.csv`](Privileged_Account_Review.csv), qui alimente le dashboard |
+| [`Quality.Tests.ps1`](tests/Quality.Tests.ps1) | Analyse statique (PSScriptAnalyzer) de tous les scripts, zéro avertissement avec les réglages de [`PSScriptAnalyzerSettings.psd1`](PSScriptAnalyzerSettings.psd1), et encodage UTF-8 avec BOM |
+
+```powershell
+Install-Module Pester -RequiredVersion 6.2.0 -Scope CurrentUser -SkipPublisherCheck
+Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser
+Invoke-Pester .\tests   # IAM-Access-Recertification cloné à côté pour la revue des comptes
+```
 
 ## 🔐 Précautions communes
 

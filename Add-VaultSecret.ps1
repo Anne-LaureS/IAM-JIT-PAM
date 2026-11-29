@@ -76,7 +76,7 @@ $result = [PSCustomObject]@{
 
 try {
     $keyBytes = Get-OrCreateVaultKey -KeyFile $KeyFile
-    $encrypted = ConvertFrom-SecureString -SecureString $Password -Key $keyBytes
+    $encrypted = ConvertFrom-SecureString -SecureString $Password -Key $keyBytes -ErrorAction Stop
 
     $vaultEntries = if (Test-Path $VaultJson) { @(Get-Content $VaultJson -Raw | ConvertFrom-Json | ForEach-Object { $_ }) } else { @() }
     # @() : une seule entrée restante reviendrait comme un objet, et « += » échouerait.
