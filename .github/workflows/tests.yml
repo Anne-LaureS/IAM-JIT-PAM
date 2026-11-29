@@ -38,6 +38,8 @@ jobs:
       - name: Modules de test (versions figées)
         run: |
           [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
+          # Certaines images de runner n'ont pas PowerShell Gallery enregistré pour Windows PowerShell 5.1.
+          if (-not (Get-PSRepository -Name PSGallery -ErrorAction SilentlyContinue)) { Register-PSRepository -Default }
           Set-PSRepository PSGallery -InstallationPolicy Trusted
           Install-Module Pester -RequiredVersion 6.2.0 -Scope CurrentUser -Force -SkipPublisherCheck -AllowClobber
           Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force
