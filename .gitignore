@@ -9,3 +9,6 @@ bastion-lab/.env.okta
 bastion-lab/initdb/
 bastion-lab/recordings/
 bastion-lab/okta-idp-metadata.xml
+
+# Journal des révocations planifiées (Invoke-PamRevocations.ps1)
+logs/
