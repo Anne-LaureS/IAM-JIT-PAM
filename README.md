@@ -221,6 +221,7 @@ AD — pas seulement côté coffre-fort.
 | [`Add-VaultSecret.ps1`](Add-VaultSecret.ps1) | Stocke (ou remplace) un secret chiffré, génère la clé de coffre-fort au premier usage |
 | [`Get-VaultSecret.ps1`](Get-VaultSecret.ps1) | Retire un secret avec justification obligatoire, journalisé dans un registre d'audit |
 | [`Rotate-VaultSecret.ps1`](Rotate-VaultSecret.ps1) | Génère un nouveau mot de passe, le pose sur le compte AD réel, met à jour le coffre-fort |
+| [`Export-VaultInventory.ps1`](Export-VaultInventory.ps1) | Inventaire publiable du coffre, sans aucun secret : comptes, date de rotation, nombre de retraits ([`Vault_Inventory.csv`](Vault_Inventory.csv)). Lu par la [revue des identités non humaines](https://github.com/Anne-LaureS/IAM-Access-Recertification#-identités-non-humaines) d'IAM-Access-Recertification |
 
 ### ▶️ Utilisation
 
