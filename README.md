@@ -351,7 +351,7 @@ Sur le lab : 4 sessions sur 4 conformes, et toutes les ouvertures de session RDP
 compte du bastion. Entre deux contrôles, le SIEM Wazuh du
 [lab Kubernetes](https://github.com/Anne-LaureS/Kubernetes-Kind-HA-Lab) surveille DC1 en continu : une
 session RDP ouverte par un autre compte, même un accès de secours, déclenche une alerte de niveau 12
-dans les secondes qui suivent ([détail](bastion-lab/README.md#détection-en-temps-réel-wazuh)).
+dans les secondes qui suivent ([détail](bastion-lab/README.md#-détection-en-temps-réel-wazuh)).
 
 ## 4️⃣ Revue des comptes à privilèges
 
