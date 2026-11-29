@@ -27,12 +27,23 @@ peut, et son mot de passe ne sort jamais du coffre.
 
 ```mermaid
 flowchart LR
-    P["Administratrice<br/>(navigateur)"] -->|SAML, deux facteurs| O[Okta]
-    P -->|HTTP 8085| G["Guacamole<br/>+ guacd"]
-    G -->|mot de passe injecté<br/>depuis le coffre| DC[("DC1<br/>RDP 3389")]
-    G --- R[("Enregistrements<br/>des sessions")]
-    V["Coffre IAM-JIT-PAM<br/>adm-bastion-dc"] -.->|Grant-BastionSession| G
-    X["Compte d'administration<br/>humain (adm-*)"] -.-x|RDP direct refusé| DC
+    P["Administratrice<br/>(navigateur)"]:::ad -->|SAML, deux facteurs| O["🔑 Okta"]:::okta
+    P -->|HTTP 8085| G["⏱️ Guacamole<br/>+ guacd"]:::pam
+    G -->|mot de passe injecté<br/>depuis le coffre| DC[("DC1<br/>RDP 3389")]:::ad
+    G --- R[("⏱️ Enregistrements<br/>des sessions")]:::pam
+    V["⏱️ Coffre IAM-JIT-PAM<br/>adm-bastion-dc"]:::pam -.->|Grant-BastionSession| G
+    X["Compte d'administration<br/>humain (adm-*)"]:::risk -.-x|RDP direct refusé| DC
+  classDef risk fill:#fee2e2,stroke:#dc2626,stroke-width:2px,color:#7f1d1d
+  classDef value fill:#ffffff,stroke:#1f2328,stroke-width:2px,color:#1f2328
+  classDef ad fill:#ffffff,stroke:#8c959f,stroke-dasharray:4 3,color:#1f2328
+  classDef aud fill:#ccfbf1,stroke:#0d9488,stroke-width:2px,color:#1f2328
+  classDef rec fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#1f2328
+  classDef jml fill:#fef9c3,stroke:#ca8a04,stroke-width:2px,color:#1f2328
+  classDef pam fill:#ffedd5,stroke:#ea580c,stroke-width:2px,color:#1f2328
+  classDef okta fill:#dbeafe,stroke:#2563eb,stroke-width:2px,color:#1f2328
+  classDef bind fill:#fce7f3,stroke:#db2777,stroke-width:2px,color:#1f2328
+  classDef k8s fill:#ede9fe,stroke:#7c3aed,stroke-width:2px,color:#1f2328
+  classDef gov fill:#e2e8f0,stroke:#475569,stroke-width:2px,color:#1f2328
 ```
 
 ## 🧭 Parcours d'une session
