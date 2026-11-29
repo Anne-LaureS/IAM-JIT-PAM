@@ -60,7 +60,8 @@ flowchart LR
 
    <img src="../screenshots/bastion-menu-admin-iam.png" alt="Menu du bastion : utilisatrice admin-iam, connexion DC1 - BAST" width="420">
 
-4. **Fin de la session.** À l'échéance, `Revoke-ExpiredBastionSessions.ps1` (à planifier) coupe la
+4. **Fin de la session.** À l'échéance, `Revoke-ExpiredBastionSessions.ps1`, lancé toutes les 5 minutes
+   par la [révocation planifiée](../README.md#-révocation-planifiée) avec le compte du bastion retiré du coffre, coupe la
    session en cours, supprime la connexion et fait tourner le mot de passe d'`adm-bastion-dc` dans
    l'AD et dans le coffre : le mot de passe injecté ne vaut plus rien. `-Ticket` ferme une session
    avant l'échéance. Si l'AD refuse la rotation, la session passe à `RotationPending` : le mot de

@@ -33,7 +33,7 @@ standard, ce repo pour l'accès à privilège (temporaire ou secret partagé). P
 
 ## 1️⃣ Volet 1 — Accès juste-à-temps (Just-In-Time access)
 
-Un registre des accords + un script de révocation à exécuter périodiquement — une pratique
+Un registre des accords + une révocation planifiée toutes les 5 minutes — une pratique
 réelle et courante en entreprise avant l'adoption d'un outil PAM du marché.
 
 ### ⚙️ Les scripts
@@ -42,10 +42,30 @@ réelle et courante en entreprise avant l'adoption d'un outil PAM du marché.
 |---|---|
 | [`Grant-JitAccess.ps1`](Grant-JitAccess.ps1) | Ajoute une personne à un groupe à privilège pour une durée donnée, avec justification obligatoire, après contrôle de la politique ([`jit-policy.json`](jit-policy.json)), et l'enregistre dans le registre |
 | [`Revoke-ExpiredJitAccess.ps1`](Revoke-ExpiredJitAccess.ps1) | Retire l'accès de toutes les lignes du registre dont l'expiration est dépassée |
+| [`Invoke-PamRevocations.ps1`](Invoke-PamRevocations.ps1) | Passage planifié : révoque les accès JIT échus et ferme les sessions de bastion échues, avec des identifiants retirés du coffre, seulement s'il y a quelque chose à faire |
+| [`Register-PamRevocationTask.ps1`](Register-PamRevocationTask.ps1) | Crée la tâche planifiée qui lance ce passage toutes les 5 minutes |
 
-`Revoke-ExpiredJitAccess.ps1` est pensé pour tourner périodiquement (tâche planifiée en
-production, ex: toutes les 5 minutes) — dans cette démo, il se relance à la main après avoir
-laissé un accès de test expirer.
+### ⏰ Révocation planifiée
+
+La révocation ne dépend de personne : la tâche planifiée « IAM-JIT-PAM - révocations »
+(`Register-PamRevocationTask.ps1`, à lancer une fois dans un PowerShell administrateur) exécute
+`Invoke-PamRevocations.ps1` toutes les 5 minutes.
+
+| Choix | Pourquoi |
+|---|---|
+| Ouverture de session S4U, sans mot de passe stocké | la tâche tourne session fermée, sans que le mot de passe Windows de la personne soit confié au Planificateur ; elle s'authentifie dans l'annuaire avec les comptes retirés du coffre |
+| Accès JIT : compte `svc-jit-pam` | il n'a que le droit nécessaire, modifier les membres des groupes gérés par le JIT |
+| Sessions de bastion : compte `adm-bastion-dc` lui-même | la fermeture change son mot de passe. Membre des Admins du domaine, ce compte est protégé : AdminSDHolder réécrit sa liste d'accès toutes les 60 minutes, aucun droit de réinitialisation ne peut donc être délégué à un compte de service. En administrateur du domaine, il peut réinitialiser son propre mot de passe : aucun autre compte d'administration n'est stocké pour la tâche |
+| Lecture des registres d'abord | un secret n'est retiré du coffre que s'il y a quelque chose à révoquer : pas 288 retraits par jour dans le registre du coffre |
+| Code de sortie et journal | `1` si une révocation échoue, visible dans « Résultat de la dernière exécution » ; chaque passage qui agit ou échoue est noté dans `logs\pam-revocations.log` (non versionné) |
+
+Test réel : accès JIT de 2 minutes accordé à `adm-mfabre` à 17:37:20. La tâche passe à 17:40,
+retire `svc-jit-pam` du coffre (motif « Révocation planifiée : 1 accès JIT échu(s) »), révoque
+l'accès, termine avec le code `0`, et le groupe est vide :
+
+```text
+2026-11-29 17:40:03  JIT : 1 accès échu(s) traité(s) (adm-mfabre -> PAM-Privileged-Test)
+```
 
 ### ▶️ Utilisation
 
@@ -344,6 +364,7 @@ ils refusent ou ne répondent pas.
 | [`Jit.Tests.ps1`](tests/Jit.Tests.ps1) | Chaque règle de `jit-policy.json` (durée maximale par groupe et par défaut, compte d'administration dédié, approbateur obligatoire, ni le bénéficiaire, ni le compte qui écrit, ni la personne qui lance le script ne s'approuvent) refuse sans rien écrire dans l'annuaire ; registre complet, avec la personne qui lance le script quand le JIT écrit avec son compte de service, y compris à partir d'un registre d'une seule ligne à l'ancien format ; attribution annulée si le registre ne peut pas être écrit ; à l'expiration, retrait des seuls accès échus, `ExpiredManually` seulement si le compte n'est vraiment plus membre, sinon ligne gardée `Active` et retentée |
 | [`Vault.Tests.ps1`](tests/Vault.Tests.ps1) | Clé AES-256, aucun secret en clair dans `Vault.json`, restitution exacte, motif consigné à chaque retrait, remplacement d'un secret sans toucher aux autres, refus d'un secret inconnu ou d'une autre clé sans rien consigner ; rotation : même mot de passe dans l'AD et dans le coffre, 20 caractères et 4 catégories, jamais deux fois le même sur 15 rotations, coffre intact si l'AD refuse |
 | [`Bastion.Tests.ps1`](tests/Bastion.Tests.ps1) | Chaque règle de `bastion-policy.json` refuse sans appeler le bastion ni le coffre ; une session accordée injecte le compte et le mot de passe du coffre, est enregistrée (vidéo et frappes), visible de la seule personne autorisée, consignée avec son échéance ; la connexion est retirée si le droit ou le registre ne peuvent pas être écrits ; à l'échéance, session coupée, connexion supprimée, mot de passe changé, et rotation retentée (`RotationPending`) tant que l'AD la refuse ; le contrôle classe chaque session (conforme, sans enregistrement, hors ticket, accès de secours) et chaque RDP sur le DC |
+| [`Revocations.Tests.ps1`](tests/Revocations.Tests.ps1) | Passage planifié : aucun retrait du coffre ni appel quand rien n'est échu ; un accès JIT échu est révoqué avec `svc-jit-pam`, une session de bastion échue ou en attente de rotation avec `adm-bastion-dc`, un seul retrait motivé par passage ; l'échec d'une révocation donne le code 1 et une ligne de journal sans bloquer l'autre ; secret absent du coffre. Tâche : toutes les 5 minutes, Windows PowerShell sans interaction, S4U sans privilège élevé, une instance à la fois |
 | [`Regression.Tests.ps1`](tests/Regression.Tests.ps1) | La revue des comptes à privilèges, rejouée sur les données d'exemple d'IAM-Access-Recertification, reproduit exactement [`Privileged_Account_Review.csv`](Privileged_Account_Review.csv), qui alimente le dashboard |
 | [`Quality.Tests.ps1`](tests/Quality.Tests.ps1) | Analyse statique (PSScriptAnalyzer) de tous les scripts, zéro avertissement avec les réglages de [`PSScriptAnalyzerSettings.psd1`](PSScriptAnalyzerSettings.psd1), et encodage UTF-8 avec BOM |
 
