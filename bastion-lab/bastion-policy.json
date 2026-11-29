@@ -1,0 +1,16 @@
+{
+  "Comment": "Politique du bastion, appliquée par Grant-BastionSession.ps1 avant toute création de connexion. Une cible n'est joignable que par une session accordée : durée limitée, motif et approbateur obligatoires, compte d'administration injecté depuis le coffre (jamais montré), session enregistrée, mot de passe changé à la fin.",
+  "Targets": [
+    {
+      "Name": "DC1",
+      "Description": "Contrôleur de domaine society.local",
+      "Protocol": "rdp",
+      "Hostname": "192.168.10.29",
+      "Port": 3389,
+      "Domain": "SOCIETY",
+      "VaultSecret": "adm-bastion-dc",
+      "MaxDurationMinutes": 60,
+      "RequireApprover": true
+    }
+  ]
+}

@@ -80,7 +80,7 @@ try {
     if (-not (Test-Path $VaultJson)) { throw "Coffre-fort introuvable : $VaultJson" }
 
     $keyBytes = [System.IO.File]::ReadAllBytes((Resolve-Path $KeyFile))
-    $vaultEntries = @(Get-Content $VaultJson -Raw | ConvertFrom-Json)
+    $vaultEntries = @(Get-Content $VaultJson -Raw | ConvertFrom-Json | ForEach-Object { $_ })
     $entry = $vaultEntries | Where-Object { $_.SecretName -eq $SecretName } | Select-Object -First 1
     if (-not $entry) { throw "Secret introuvable dans le coffre-fort : $SecretName" }
 
@@ -100,7 +100,7 @@ try {
     $entry.EncryptedSecret = $encrypted
     $entry.LastRotated = $now
 
-    $vaultEntries | ConvertTo-Json -Depth 5 | Out-File $VaultJson -Encoding $fileEncoding
+    ConvertTo-Json -InputObject @($vaultEntries) -Depth 5 | Out-File $VaultJson -Encoding $fileEncoding
 
     $result.LastRotated = $now
     $result.Status = "Success"

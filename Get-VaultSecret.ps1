@@ -66,7 +66,7 @@ try {
     }
 
     $keyBytes = [System.IO.File]::ReadAllBytes((Resolve-Path $KeyFile))
-    $vaultEntries = @(Get-Content $VaultJson -Raw | ConvertFrom-Json)
+    $vaultEntries = @(Get-Content $VaultJson -Raw | ConvertFrom-Json | ForEach-Object { $_ })
     $entry = $vaultEntries | Where-Object { $_.SecretName -eq $SecretName } | Select-Object -First 1
     if (-not $entry) {
         throw "Secret introuvable dans le coffre-fort : $SecretName"
@@ -75,7 +75,8 @@ try {
     $result.SamAccountName = $entry.SamAccountName
     $result.Secret = ConvertTo-SecureString -String $entry.EncryptedSecret -Key $keyBytes
 
-    $ledgerRows = if (Test-Path $CheckoutLedgerCsv) { @(Import-Csv $CheckoutLedgerCsv) } else { @() }
+    # @(if ...) : un registre d'une seule ligne ne doit pas revenir comme un objet seul (« += » échouerait).
+    $ledgerRows = @(if (Test-Path $CheckoutLedgerCsv) { Import-Csv $CheckoutLedgerCsv })
     $ledgerRows += [PSCustomObject]@{
         SecretName     = $SecretName
         SamAccountName = $entry.SamAccountName
