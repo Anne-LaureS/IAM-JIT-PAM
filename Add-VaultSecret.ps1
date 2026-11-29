@@ -78,8 +78,9 @@ try {
     $keyBytes = Get-OrCreateVaultKey -KeyFile $KeyFile
     $encrypted = ConvertFrom-SecureString -SecureString $Password -Key $keyBytes
 
-    $vaultEntries = if (Test-Path $VaultJson) { @(Get-Content $VaultJson -Raw | ConvertFrom-Json) } else { @() }
-    $vaultEntries = $vaultEntries | Where-Object { $_.SecretName -ne $SecretName }
+    $vaultEntries = if (Test-Path $VaultJson) { @(Get-Content $VaultJson -Raw | ConvertFrom-Json | ForEach-Object { $_ }) } else { @() }
+    # @() : une seule entrée restante reviendrait comme un objet, et « += » échouerait.
+    $vaultEntries = @($vaultEntries | Where-Object { $_.SecretName -ne $SecretName })
 
     $now = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
     $vaultEntries += [PSCustomObject]@{
@@ -88,7 +89,8 @@ try {
         EncryptedSecret = $encrypted
         LastRotated     = $now
     }
-    $vaultEntries | ConvertTo-Json -Depth 5 | Out-File $VaultJson -Encoding $fileEncoding
+    # -InputObject : le coffre reste une liste JSON, même avec un seul secret.
+    ConvertTo-Json -InputObject @($vaultEntries) -Depth 5 | Out-File $VaultJson -Encoding $fileEncoding
 
     $result.LastRotated = $now
     $result.Status = "Success"

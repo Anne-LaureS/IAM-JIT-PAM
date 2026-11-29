@@ -1,0 +1,3 @@
+﻿"Ticket","User","Target","Account","GrantedAt","ExpiresAt","Reason","ApprovedBy","GrantedBy","ConnectionId","Status","RevokedAt","PasswordRotated"
+"BAST-20261129-121531","00u17erbky1ALmgEy698","DC1","adm-bastion-dc","2026-11-29 12:15:31","2026-11-29 12:45:31","Vérification des GPO du contrôleur de domaine","kdupuis","DESKTOP-COLIBRI\KMENJ","1","Revoked","2026-11-29 12:29:46","Oui"
+"BAST-20261129-123023","admin-iam","DC1","adm-bastion-dc","2026-11-29 12:30:23","2026-11-29 13:15:23","Vérification des GPO du contrôleur de domaine","kdupuis","DESKTOP-COLIBRI\KMENJ","2","Revoked","2026-11-29 12:43:31","Oui"

@@ -1,0 +1,120 @@
+# Bastion d'administration : sessions à privilèges contrôlées et enregistrées
+
+Le bastion est le point de passage obligé de l'administration du contrôleur de domaine. Apache
+Guacamole, open source, ouvre la session RDP dans le navigateur. Sur DC1, aucun compte
+d'administration humain ne peut ouvrir de session à distance : seul le compte réservé au bastion le
+peut, et son mot de passe ne sort jamais du coffre.
+
+| Exigence PAM | Comment le lab y répond |
+|---|---|
+| Point d'accès unique | RDP sur DC1 autorisé seulement depuis l'adresse du bastion (pare-feu Windows), et pour le seul groupe Administrateurs (droit « ouverture de session par les services Bureau à distance ») |
+| Authentification forte | connexion au bastion par Okta (SAML), politique « Lab - MFA obligatoire » : deux facteurs |
+| Moindre privilège dans le temps | une session s'accorde juste à temps, pour une cible et une durée limitées, avec motif et approbateur ([`bastion-policy.json`](bastion-policy.json)) |
+| Secret jamais exposé | le mot de passe du compte `adm-bastion-dc` est injecté dans la session depuis le coffre d'IAM-JIT-PAM : la personne ne le voit pas, et il change à la fin de la session |
+| Traçabilité | chaque session est enregistrée (vidéo et frappes clavier), rejouable depuis l'historique du bastion ; retraits du coffre et sessions accordées sont consignés |
+| Contrôle | `Test-BastionSessions.ps1` vérifie que chaque session a un ticket valide et un enregistrement, et qu'aucune connexion RDP au DC ne contourne le bastion |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    P["Administratrice<br/>(navigateur)"] -->|SAML, deux facteurs| O[Okta]
+    P -->|HTTP 8085| G["Guacamole<br/>+ guacd"]
+    G -->|mot de passe injecté<br/>depuis le coffre| DC[("DC1<br/>RDP 3389")]
+    G --- R[("Enregistrements<br/>des sessions")]
+    V["Coffre IAM-JIT-PAM<br/>adm-bastion-dc"] -.->|Grant-BastionSession| G
+    X["Compte d'administration<br/>humain (adm-*)"] -.-x|RDP direct refusé| DC
+```
+
+## Parcours d'une session
+
+1. **Demande et accord.** Une personne habilitée accorde la session :
+   ```powershell
+   .\Grant-BastionSession.ps1 -User admin-iam -Target DC1 -DurationMinutes 45 `
+       -Reason "Vérification des GPO du contrôleur de domaine" -ApprovedBy kdupuis
+   ```
+   La politique refuse une durée hors limite, un approbateur absent ou identique au demandeur, une
+   cible ou une personne inconnue. Le secret est retiré du coffre (motif et ticket consignés), une
+   connexion « DC1 - BAST-<date-heure> » est créée avec le mot de passe injecté, et elle n'est
+   visible que de la personne autorisée.
+
+2. **Connexion au bastion par Okta**, deux facteurs :
+   `http://localhost:8085/guacamole/api/ext/saml/login`
+
+   <img src="../screenshots/bastion-connexion-okta.png" alt="Page de connexion Okta pour Lab - Bastion" width="340">
+
+3. **Session sur le DC**, ouverte en `adm-bastion-dc` sans saisie de mot de passe, et enregistrée :
+
+   ![Session RDP sur DC1 à travers le bastion](../screenshots/bastion-session-dc1.png)
+
+   La personne est connue du bastion sous le nom `admin-iam` :
+
+   <img src="../screenshots/bastion-menu-admin-iam.png" alt="Menu du bastion : utilisatrice admin-iam, connexion DC1 - BAST" width="420">
+
+4. **Fin de la session.** À l'échéance, `Revoke-ExpiredBastionSessions.ps1` (à planifier) coupe la
+   session en cours, supprime la connexion et fait tourner le mot de passe d'`adm-bastion-dc` dans
+   l'AD et dans le coffre : le mot de passe injecté ne vaut plus rien. `-Ticket` ferme une session
+   avant l'échéance.
+
+**Le contournement est refusé.** Un compte d'administration humain, avec son mot de passe correct, ne
+peut pas ouvrir de session RDP sur le DC :
+
+<img src="../screenshots/bastion-rdp-direct-refuse.png" alt="Connexion Bureau à distance refusée pour adm-mfabre" width="480">
+
+Droits relevés sur DC1 :
+
+| Droit | Titulaires |
+|---|---|
+| Ouverture de session par les services Bureau à distance | `BUILTIN\Administrateurs` |
+| Membres effectifs d'Administrateurs | `adm-bastion-dc` (sous coffre, via le bastion) ; `Administrateur`, `kamenjah` (accès de secours) |
+| Comptes d'administration humains (`adm-*`) | aucun n'est administrateur : RDP refusé |
+
+## Contrôle des sessions
+
+```powershell
+.\Test-BastionSessions.ps1 -CheckDirectRdp -Credential (Import-Clixml $env:USERPROFILE\.lab-ad-cred.xml)
+```
+
+Croise l'historique du bastion, les enregistrements, le registre des sessions accordées et, avec
+`-CheckDirectRdp`, les ouvertures de session RDP du journal Sécurité de DC1 (évènement 4624, type 10).
+Résultat sur le lab ([`Bastion_Session_Audit.csv`](Bastion_Session_Audit.csv)) :
+
+| Source | Constat | Nombre |
+|---|---|---|
+| Bastion | sessions sous ticket valide, enregistrées | 4 sur 4 conformes |
+| DC1, journal Sécurité | ouvertures de session RDP | toutes avec `adm-bastion-dc`, aux minutes des sessions du bastion : aucun RDP hors bastion |
+
+Statuts possibles : Conforme, Hors ticket (pas de ticket, ou session hors de sa période), Sans
+enregistrement, Accès de secours (compte local `guacadmin`), et pour le DC : RDP hors bastion.
+
+## Mise en place
+
+| Étape | Commande |
+|---|---|
+| Démarrer le bastion (Docker, `127.0.0.1:8085`) : secrets générés dans `.env`, mot de passe par défaut de `guacadmin` remplacé | `.\Invoke-BastionLab.ps1 -Action Up` |
+| Connexion par Okta (SAML), utilisateur du bastion | `.\Set-BastionOktaSso.ps1 -OktaDomain <organisation>.okta.com` |
+| Compte cible : `adm-bastion-dc`, administrateur du domaine, mot de passe aléatoire mis au coffre (`Add-VaultSecret.ps1`, puis `Rotate-VaultSecret.ps1`) | une fois, sur le domaine |
+| Pare-feu de DC1 : règle « RDP - bastion uniquement », port 3389 depuis l'adresse du bastion | une fois, sur DC1 |
+
+**Points de configuration.**
+
+- **SAML plutôt qu'OpenID Connect.** L'extension OpenID de Guacamole (1.5 comme 1.6) n'envoie pas le
+  paramètre `state`, qu'Okta exige ; l'extension SAML n'a pas cette limite.
+- **Identité transmise par Okta.** L'identifiant SAML (NameID) est le nom d'utilisateur de
+  l'application, saisi par l'administrateur pour chaque affectation (`admin-iam`) : le bastion ne reçoit
+  pas l'adresse de la personne.
+- **Enregistrements.** guacd écrit chaque session dans `recordings/` (chemin
+  `${HISTORY_PATH}/${HISTORY_UUID}`), que Guacamole relit pour la lecture depuis l'historique.
+  Ce dossier, comme `.env` et `okta-idp-metadata.xml`, n'est jamais versionné.
+
+## Limites
+
+- Le bastion tourne sur le poste d'administration : pour le DC, les deux ont la même adresse. Le
+  verrouillage repose donc sur les droits (seul le compte du bastion peut ouvrir une session à
+  distance), pas sur l'adresse. En production, le bastion a sa propre machine et son propre réseau.
+- `Administrateur` et `kamenjah` gardent leur droit RDP : ce sont les accès de secours du lab. En
+  production, ils seraient eux aussi sous coffre, avec alerte à chaque usage.
+- Le compte local `guacadmin` reste utilisable en secours ; ses sessions sont signalées « Accès de
+  secours » par le contrôle.
+- Les enregistrements restent sur le poste ; en production, ils iraient vers un stockage protégé en
+  écriture, avec durée de conservation.

@@ -1,0 +1,44 @@
+# Bastion d'administration du lab : Apache Guacamole (RDP à travers le navigateur, sessions enregistrées).
+# Exposé uniquement sur la machine locale : http://localhost:8085/guacamole
+# Versions figées. Les secrets (mots de passe de la base et du compte guacadmin) sont dans .env, généré
+# par Invoke-BastionLab.ps1 et jamais versionné. La connexion par Okta s'ajoute avec
+# docker-compose.okta.yml (adresses Okta dans .env.okta, généré par Set-BastionOktaSso.ps1).
+services:
+  guacd:
+    image: guacamole/guacd:1.5.5
+    restart: unless-stopped
+    volumes:
+      # Enregistrements des sessions, écrits par guacd pendant la session.
+      - ./recordings:/record
+
+  bastion_db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: guacamole
+      POSTGRES_USER: guacamole
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD absent, lancer Invoke-BastionLab.ps1 -Action Up}"
+    volumes:
+      - bastion_db:/var/lib/postgresql/data
+      # Schéma Guacamole, généré au premier démarrage depuis l'image guacamole elle-même.
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+
+  guacamole:
+    image: guacamole/guacamole:1.5.5
+    restart: unless-stopped
+    depends_on: [guacd, bastion_db]
+    environment:
+      GUACD_HOSTNAME: guacd
+      POSTGRESQL_HOSTNAME: bastion_db
+      POSTGRESQL_DATABASE: guacamole
+      POSTGRESQL_USER: guacamole
+      POSTGRESQL_PASSWORD: ${DB_PASSWORD}
+      # Lecture des enregistrements depuis l'historique des connexions.
+      RECORDING_SEARCH_PATH: /record
+    volumes:
+      - ./recordings:/record:ro
+    ports:
+      - "127.0.0.1:8085:8080"
+
+volumes:
+  bastion_db:

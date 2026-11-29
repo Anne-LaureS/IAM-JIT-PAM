@@ -1,0 +1,13 @@
+# Connexion au bastion par Okta (SAML 2.0), ajoutée par Invoke-BastionLab.ps1 quand .env.okta existe
+# (généré par Set-BastionOktaSso.ps1, avec les métadonnées SAML d'Okta dans okta-idp-metadata.xml).
+# Le compte local guacadmin reste disponible en secours.
+services:
+  guacamole:
+    environment:
+      SAML_IDP_METADATA_URL: ${SAML_IDP_METADATA_URL}
+      SAML_ENTITY_ID: ${SAML_ENTITY_ID}
+      SAML_CALLBACK_URL: ${SAML_CALLBACK_URL}
+      # Formulaire local (guacadmin, secours) et connexion Okta sur la même page.
+      EXTENSION_PRIORITY: "*, saml"
+    volumes:
+      - ./okta-idp-metadata.xml:/etc/guacamole-saml/okta-idp-metadata.xml:ro
