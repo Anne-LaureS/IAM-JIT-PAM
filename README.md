@@ -31,6 +31,42 @@ reste du portfolio — géré au quotidien par
 standard, ce repo pour l'accès à privilège (temporaire ou secret partagé). Phase 4 (PAM) de
 [IAM-Governance-Roadmap](https://github.com/Anne-LaureS/IAM-Governance-Roadmap).
 
+## 🗺️ En un coup d'œil
+
+Le risque traité (en rouge), ce que fait le dépôt, ce qu'il apporte. Une couleur par dépôt, la même dans tout le portfolio.
+
+```mermaid
+%%{init: {"theme":"base","flowchart":{"wrappingWidth":300,"nodeSpacing":30,"rankSpacing":45},"themeVariables":{"fontSize":"17px","lineColor":"#8c959f","primaryTextColor":"#1f2328","edgeLabelBackground":"#ffffff"}}}%%
+flowchart TB
+  R["❓ Privilèges permanents,<br/>mots de passe partagés,<br/>sessions d'administration sans trace"]:::risk
+  J["⏱️ Juste-à-temps<br/>demande justifiée, approbateur,<br/>durée, retrait automatique"]:::pam
+  C["⏱️ Coffre<br/>secret chiffré, retrait motivé<br/>et consigné, rotation réelle"]:::pam
+  B["⏱️ Bastion<br/>Okta + MFA, mot de passe injecté<br/>du coffre, session enregistrée"]:::pam
+  AD[("Active Directory<br/>DC1")]:::ad
+  K["☸️ Wazuh<br/>alerte si contourné :<br/>RDP hors bastion, privilège hors JIT"]:::k8s
+  REC["🔁 Revue des identités<br/>non humaines"]:::rec
+  V["✅ Un privilège a une durée,<br/>un secret n'est connu que du coffre,<br/>une session passe par un seul point tracé"]:::value
+  R --> J & C & B
+  C --> B
+  J --> AD
+  B --> AD
+  C --> REC
+  AD --> K
+  K --> V
+  REC --> V
+  classDef risk fill:#fee2e2,stroke:#dc2626,stroke-width:2px,color:#7f1d1d
+  classDef value fill:#ffffff,stroke:#1f2328,stroke-width:2px,color:#1f2328
+  classDef ad fill:#ffffff,stroke:#8c959f,stroke-dasharray:4 3,color:#1f2328
+  classDef aud fill:#ccfbf1,stroke:#0d9488,stroke-width:2px,color:#1f2328
+  classDef rec fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#1f2328
+  classDef jml fill:#fef9c3,stroke:#ca8a04,stroke-width:2px,color:#1f2328
+  classDef pam fill:#ffedd5,stroke:#ea580c,stroke-width:2px,color:#1f2328
+  classDef okta fill:#dbeafe,stroke:#2563eb,stroke-width:2px,color:#1f2328
+  classDef bind fill:#fce7f3,stroke:#db2777,stroke-width:2px,color:#1f2328
+  classDef k8s fill:#ede9fe,stroke:#7c3aed,stroke-width:2px,color:#1f2328
+  classDef gov fill:#e2e8f0,stroke:#475569,stroke-width:2px,color:#1f2328
+```
+
 ## 1️⃣ Volet 1 — Accès juste-à-temps (Just-In-Time access)
 
 Un registre des accords + une révocation planifiée toutes les 5 minutes — une pratique
