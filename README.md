@@ -50,16 +50,19 @@ laissé un accès de test expirer.
 ### ▶️ Utilisation
 
 ```powershell
+# Identifiants du compte de service du JIT, retirés du coffre (retrait motivé et consigné)
+$s   = .\Get-VaultSecret.ps1 -SecretName "svc-jit-pam" -Reason "Accès JIT adm-mfabre"
+$jit = New-Object System.Management.Automation.PSCredential("SOCIETY\svc-jit-pam", $s.Secret)
+
 # Accorder un accès de 2 minutes (court exprès, pour observer l'expiration sans attendre),
 # à un compte d'administration dédié, approuvé par une autre personne
-.\Grant-JitAccess.ps1 -SamAccountName "adm-mfabre" -GroupName "PAM-Privileged-Test" -DurationMinutes 2 -Reason "Test JIT" -ApprovedBy "kdupuis"
+.\Grant-JitAccess.ps1 -SamAccountName "adm-mfabre" -GroupName "PAM-Privileged-Test" -DurationMinutes 2 -Reason "Test JIT" -ApprovedBy "kdupuis" -Credential $jit
 
 # Attendre l'expiration, puis :
-.\Revoke-ExpiredJitAccess.ps1
+.\Revoke-ExpiredJitAccess.ps1 -Credential $jit
 ```
 
-Chaque script demande les identifiants du bind AD interactivement (`Get-Credential`) s'ils ne
-sont pas fournis via `-Credential`.
+Sans `-Credential`, chaque script demande les identifiants du bind AD (`Get-Credential`).
 
 ### 🛡️ Politique d'attribution
 
@@ -69,7 +72,7 @@ toute écriture dans l'annuaire** :
 | Règle | Pourquoi |
 |---|---|
 | Durée maximale (`MaxDurationMinutes`, 30 min pour `PAM-Privileged-Test`, 60 par défaut) | un accès juste-à-temps reste court |
-| Approbateur obligatoire (`-ApprovedBy`), distinct du bénéficiaire et de celui qui accorde l'accès | principe des 4 yeux : personne ne s'accorde seul un privilège |
+| Approbateur obligatoire (`-ApprovedBy`), distinct du bénéficiaire, du compte qui écrit dans l'annuaire et de la personne qui lance le script | principe des 4 yeux : personne ne s'accorde seul un privilège |
 | Compte d'administration dédié (`^adm-`) | un privilège ne se pose pas sur le compte qui sert aussi à la messagerie et à la navigation |
 
 Une demande non conforme est refusée (`Status = Refused`) avec tous ses motifs, sans rien modifier.
@@ -111,6 +114,40 @@ précisément le cas que la règle du compte dédié écarte.
 `OU=Applications` ou équivalent — ce script ne crée jamais le groupe cible : un groupe à
 privilège doit déjà exister avec ses délégations réelles, seule l'appartenance temporaire est
 gérée ici.
+
+### 🤖 Compte de service du JIT et détection des attributions hors JIT
+
+Le JIT écrit dans l'annuaire avec son propre compte, **`svc-jit-pam`**, et non avec un compte
+d'administration du domaine :
+
+| Mesure | Mise en œuvre sur le lab |
+|---|---|
+| Moindre privilège | un seul droit : modifier l'attribut `member` des groupes gérés par le JIT (`dsacls <groupe> /G "SOCIETY\svc-jit-pam:WP;member"`). Testé : sur `CoreBanking-Admin`, l'annuaire refuse (« Droits d'accès insuffisants ») |
+| Secret sous coffre | mot de passe aléatoire de 20 caractères posé par `Rotate-VaultSecret.ps1`, connu du seul coffre ; chaque utilisation passe par un retrait motivé et consigné |
+| Compte non délégable | « Le compte est sensible et ne peut pas être délégué » |
+| Traçabilité de la personne | le registre garde, en plus du compte qui écrit (`GrantedBy`), la personne qui lance le script (`Operator`) ; l'approbateur ne peut être ni l'un ni l'autre |
+
+Ce compte dédié rend aussi l'attribution **hors JIT** visible. Le SIEM Wazuh du
+[lab Kubernetes](https://github.com/Anne-LaureS/Kubernetes-Kind-HA-Lab) reçoit le journal Sécurité
+de DC1, et ses règles distinguent les ajouts aux groupes à privilège (`PAM-*`, rôles `*-Admin`,
+groupes de niveau 0 reconnus par leur SID) selon le compte qui les fait :
+
+| Règle | Niveau | Évènement |
+|---|---|---|
+| 100210 | 3 | ajout par `svc-jit-pam` : accès JIT, tracé |
+| 100211 | **12** | ajout par tout autre compte : privilège accordé hors JIT (MITRE T1098) |
+| 100212 | **14** | ajout dans un groupe de niveau 0 (Admins du domaine, Administrateurs, Admins du schéma, Admins de l'entreprise), par qui que ce soit : aucun accès JIT n'y est prévu |
+
+Résultat sur le lab, à la même seconde : un accès JIT normal (`adm-mfabre`, par `svc-jit-pam`)
+produit la trace de niveau 3, un ajout manuel au même groupe par `Administrateur` l'alerte de
+niveau 12 :
+
+```text
+4728 | règle 100211 niveau 12 | Privilège accordé hors JIT : CN=Christophe Bonnin (adm-cbonnin),OU=Admins,DC=society,DC=local ajouté à SOCIETY\PAM-Privileged-Test par SOCIETY\Administrateur
+4728 | règle 100210 niveau 3  | Accès JIT : CN=Mathieu Fabre (adm-mfabre),OU=Admins,DC=society,DC=local ajouté à PAM-Privileged-Test par svc-jit-pam
+```
+
+![Alertes Wazuh de DC1 : ajout par Administrateur (hors JIT) et par svc-jit-pam (JIT)](screenshots/wazuh-alerte-hors-jit.png)
 
 ### 📊 Exemple de bout en bout
 
@@ -304,7 +341,7 @@ ils refusent ou ne répondent pas.
 
 | Fichier | Ce qu'il vérifie |
 |---|---|
-| [`Jit.Tests.ps1`](tests/Jit.Tests.ps1) | Chaque règle de `jit-policy.json` (durée maximale par groupe et par défaut, compte d'administration dédié, approbateur obligatoire, ni le bénéficiaire ni l'opérateur ne s'approuvent) refuse sans rien écrire dans l'annuaire ; registre complet, y compris à partir d'un registre d'une seule ligne à l'ancien format ; attribution annulée si le registre ne peut pas être écrit ; à l'expiration, retrait des seuls accès échus, `ExpiredManually` seulement si le compte n'est vraiment plus membre, sinon ligne gardée `Active` et retentée |
+| [`Jit.Tests.ps1`](tests/Jit.Tests.ps1) | Chaque règle de `jit-policy.json` (durée maximale par groupe et par défaut, compte d'administration dédié, approbateur obligatoire, ni le bénéficiaire, ni le compte qui écrit, ni la personne qui lance le script ne s'approuvent) refuse sans rien écrire dans l'annuaire ; registre complet, avec la personne qui lance le script quand le JIT écrit avec son compte de service, y compris à partir d'un registre d'une seule ligne à l'ancien format ; attribution annulée si le registre ne peut pas être écrit ; à l'expiration, retrait des seuls accès échus, `ExpiredManually` seulement si le compte n'est vraiment plus membre, sinon ligne gardée `Active` et retentée |
 | [`Vault.Tests.ps1`](tests/Vault.Tests.ps1) | Clé AES-256, aucun secret en clair dans `Vault.json`, restitution exacte, motif consigné à chaque retrait, remplacement d'un secret sans toucher aux autres, refus d'un secret inconnu ou d'une autre clé sans rien consigner ; rotation : même mot de passe dans l'AD et dans le coffre, 20 caractères et 4 catégories, jamais deux fois le même sur 15 rotations, coffre intact si l'AD refuse |
 | [`Bastion.Tests.ps1`](tests/Bastion.Tests.ps1) | Chaque règle de `bastion-policy.json` refuse sans appeler le bastion ni le coffre ; une session accordée injecte le compte et le mot de passe du coffre, est enregistrée (vidéo et frappes), visible de la seule personne autorisée, consignée avec son échéance ; la connexion est retirée si le droit ou le registre ne peuvent pas être écrits ; à l'échéance, session coupée, connexion supprimée, mot de passe changé, et rotation retentée (`RotationPending`) tant que l'AD la refuse ; le contrôle classe chaque session (conforme, sans enregistrement, hors ticket, accès de secours) et chaque RDP sur le DC |
 | [`Regression.Tests.ps1`](tests/Regression.Tests.ps1) | La revue des comptes à privilèges, rejouée sur les données d'exemple d'IAM-Access-Recertification, reproduit exactement [`Privileged_Account_Review.csv`](Privileged_Account_Review.csv), qui alimente le dashboard |
