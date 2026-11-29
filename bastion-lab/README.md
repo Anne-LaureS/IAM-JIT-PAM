@@ -21,6 +21,7 @@ peut, et son mot de passe ne sort jamais du coffre.
 | Secret jamais exposé | le mot de passe du compte `adm-bastion-dc` est injecté dans la session depuis le coffre d'IAM-JIT-PAM : la personne ne le voit pas, et il change à la fin de la session |
 | Traçabilité | chaque session est enregistrée (vidéo et frappes clavier), rejouable depuis l'historique du bastion ; retraits du coffre et sessions accordées sont consignés |
 | Contrôle | `Test-BastionSessions.ps1` vérifie que chaque session a un ticket valide et un enregistrement, et qu'aucune connexion RDP au DC ne contourne le bastion |
+| Détection en temps réel | un agent Wazuh sur DC1 envoie le journal Sécurité au SIEM du lab : toute session RDP ouverte par un autre compte qu'`adm-bastion-dc` déclenche une alerte de niveau 12 dans les secondes qui suivent |
 
 ## Architecture
 
@@ -97,6 +98,30 @@ Résultat sur le lab ([`Bastion_Session_Audit.csv`](Bastion_Session_Audit.csv)) 
 Statuts possibles : Conforme, Hors ticket (pas de ticket, ou session hors de sa période), Sans
 enregistrement, Accès de secours (compte local `guacadmin`), et pour le DC : RDP hors bastion.
 
+### Détection en temps réel (Wazuh)
+
+Le contrôle ci-dessus se lance à la demande. Entre deux contrôles, le SIEM Wazuh du
+[lab Kubernetes](https://github.com/Anne-LaureS/Kubernetes-Kind-HA-Lab#-agent-windows-sur-le-contrôleur-de-domaine--alerte--rdp-hors-bastion-)
+prend le relais : un agent sur DC1 lui envoie le journal Sécurité, et trois règles classent chaque
+ouverture de session RDP.
+
+| Règle | Niveau | Évènement |
+|---|---|---|
+| 100200 | 3 | session RDP ouverte par `adm-bastion-dc` : attendue, tracée |
+| 100201 | **12** | session RDP ouverte par tout autre compte : contournement du bastion |
+| 100202 | 10 | ouverture de session RDP refusée : tentative de contournement |
+
+Test sur le lab : session RDP directe avec le compte de secours `SOCIETY\Administrateur`. L'alerte
+100201 arrive dans le dashboard Wazuh quelques secondes après l'ouverture de session :
+
+![Alerte Wazuh : RDP hors bastion sur DC1, compte Administrateur](../screenshots/wazuh-alerte-rdp-hors-bastion.png)
+
+<img src="../screenshots/wazuh-alerte-rdp-regle.png" alt="Détail de l'alerte : règle 100201, niveau 12, MITRE T1021.001" width="720">
+
+Les règles, leur test automatisé (une session du bastion en Kerberos et en NTLM, un contournement,
+un refus, une ouverture de session réseau) et le raccordement de l'agent sont décrits dans le lab
+Kubernetes.
+
 ## Mise en place
 
 | Étape | Commande |
@@ -122,8 +147,9 @@ enregistrement, Accès de secours (compte local `guacadmin`), et pour le DC : RD
 - Le bastion tourne sur le poste d'administration : pour le DC, les deux ont la même adresse. Le
   verrouillage repose donc sur les droits (seul le compte du bastion peut ouvrir une session à
   distance), pas sur l'adresse. En production, le bastion a sa propre machine et son propre réseau.
-- `Administrateur` et `kamenjah` gardent leur droit RDP : ce sont les accès de secours du lab. En
-  production, ils seraient eux aussi sous coffre, avec alerte à chaque usage.
+- `Administrateur` et `kamenjah` gardent leur droit RDP : ce sont les accès de secours du lab.
+  Chaque usage en RDP déclenche une alerte Wazuh de niveau 12. En production, ils seraient en plus
+  sous coffre, avec un mot de passe changé après chaque usage.
 - Le compte local `guacadmin` reste utilisable en secours ; ses sessions sont signalées « Accès de
   secours » par le contrôle.
 - Les enregistrements restent sur le poste ; en production, ils iraient vers un stockage protégé en

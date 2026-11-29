@@ -252,7 +252,10 @@ session, session **enregistrée**. Sur DC1, aucun compte d'administration humain
 | [`Test-BastionSessions.ps1`](bastion-lab/Test-BastionSessions.ps1) | contrôle : ticket valide et enregistrement pour chaque session, aucun RDP au DC hors bastion |
 
 Sur le lab : 4 sessions sur 4 conformes, et toutes les ouvertures de session RDP de DC1 sont celles du
-compte du bastion.
+compte du bastion. Entre deux contrôles, le SIEM Wazuh du
+[lab Kubernetes](https://github.com/Anne-LaureS/Kubernetes-Kind-HA-Lab) surveille DC1 en continu : une
+session RDP ouverte par un autre compte, même un accès de secours, déclenche une alerte de niveau 12
+dans les secondes qui suivent ([détail](bastion-lab/README.md#détection-en-temps-réel-wazuh)).
 
 ## 4️⃣ Revue des comptes à privilèges
 
