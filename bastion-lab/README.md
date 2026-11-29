@@ -1,5 +1,7 @@
 # Bastion d'administration : sessions à privilèges contrôlées et enregistrées
 
+<p align="center"><img src="../screenshots/logo-apache-guacamole.png" alt="Apache Guacamole" width="320"><br><sub>Logo : marque de The Apache Software Foundation</sub></p>
+
 Le bastion est le point de passage obligé de l'administration du contrôleur de domaine. Apache
 Guacamole, open source, ouvre la session RDP dans le navigateur. Sur DC1, aucun compte
 d'administration humain ne peut ouvrir de session à distance : seul le compte réservé au bastion le
