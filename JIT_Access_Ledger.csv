@@ -1,3 +1,4 @@
-﻿"Person","Group","GrantedAt","ExpiresAt","Reason","GrantedBy","ApprovedBy","Status"
-"jdupont","PAM-Privileged-Test","2026-09-16 09:12:02","2026-09-16 09:14:02","Test JIT","SOCIETY\Administrateur","","Expired"
-"adm-mfabre","PAM-Privileged-Test","2026-11-28 20:23:16","2026-11-28 20:25:16","Démonstration JIT","SOCIETY\Administrateur","kdupuis","Expired"
+﻿"Person","Group","GrantedAt","ExpiresAt","Reason","GrantedBy","ApprovedBy","Status","Operator"
+"jdupont","PAM-Privileged-Test","2026-09-16 09:12:02","2026-09-16 09:14:02","Test JIT","SOCIETY\Administrateur","","Expired",""
+"adm-mfabre","PAM-Privileged-Test","2026-11-28 20:23:16","2026-11-28 20:25:16","Démonstration JIT","SOCIETY\Administrateur","kdupuis","Expired",""
+"adm-cbonnin","G-ROLE-COREBANKING-ADMIN","2026-12-16 11:00:28","2026-12-16 11:15:28","Parametrage CoreBanking, demonstration JIT","SOCIETY\svc-jit-pam","obourgeois","Expired","POSTE-ADMIN\operateur"

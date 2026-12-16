@@ -122,6 +122,26 @@ $jit = New-Object System.Management.Automation.PSCredential("SOCIETY\svc-jit-pam
 
 Sans `-Credential`, chaque script demande les identifiants du bind AD (`Get-Credential`).
 
+### 🔄 Remplacer un privilège permanent
+
+Démonstration sur le lab (16/12/2026), à partir d'un risque relevé par
+[AccessRisk](https://anne-laures.github.io/IAM-Governance-Roadmap/) : `adm-cbonnin` était membre permanent de
+`G-ROLE-COREBANKING-ADMIN`, qui donne `CoreBanking-Admin`.
+
+| Étape | Action | Preuve |
+|---|---|---|
+| 1. Déléguer | `svc-jit-pam` reçoit le droit de modifier les membres de ce seul groupe de rôle (`dsacls`) | liste d'accès du groupe |
+| 2. Retirer | le privilège permanent est supprimé (`REM-2026-022`) ; l'identité passe de Modéré à Faible | relevé `2026-12-16-7` |
+| 3. Accorder | 15 minutes, motif, approbateur `obourgeois` (propriétaire de `CoreBanking`), 11:00:28 | [`JIT_Access_Ledger.csv`](JIT_Access_Ledger.csv) |
+| 4. Retirer seul | la tâche planifiée révoque l'accès échu à 11:20:03, sans intervention ; groupe vide | registre : `Expired` |
+
+```text
+2026-12-16 11:20:03  JIT : 1 accès échu(s) traité(s) (adm-cbonnin -> G-ROLE-COREBANKING-ADMIN)
+```
+
+La délégation porte sur le groupe de rôle : sur `CoreBanking-Admin` lui-même, le compte de service reste refusé.
+L'accès expiré à 11:15 est retiré au passage suivant de la tâche (toutes les 5 minutes).
+
 ### 🛡️ Politique d'attribution
 
 [`jit-policy.json`](jit-policy.json) fixe, par groupe (ou par défaut), trois règles vérifiées **avant
