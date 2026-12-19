@@ -410,6 +410,52 @@ Limite : l'annuaire du lab n'enregistre presque aucune date de connexion. Le con
 connecté » est donc désactivé par défaut (`-FlagNeverLoggedOn` pour l'activer) : il signalerait presque
 tous les comptes, sans rien apprendre.
 
+## 🗂️ Structure du repo
+
+```text
+IAM-JIT-PAM/
+├── .github/                               # CI GitHub Actions (tests 5.1 et 7) (1 fichier)
+├── bastion-lab/                           # volet 3 : bastion d'administration (Guacamole)
+│   ├── Bastion_Session_Audit.csv          # audit des sessions
+│   ├── Bastion_Session_Ledger.csv         # registre des sessions
+│   ├── bastion-policy.json                # politique du bastion
+│   ├── BastionLab.ps1                     # fonctions communes du bastion
+│   ├── docker-compose.okta.yml            # bastion avec SSO Okta
+│   ├── docker-compose.yml                 # bastion de base
+│   ├── Grant-BastionSession.ps1           # ouvre une session de bastion pour une durée limitée
+│   ├── Invoke-BastionLab.ps1              # lance le lab du bastion
+│   ├── README.md                          # guide du bastion
+│   ├── Revoke-ExpiredBastionSessions.ps1  # ferme les sessions expirées
+│   ├── Set-BastionOktaSso.ps1             # connexion du bastion à Okta (SSO)
+│   └── Test-BastionSessions.ps1           # contrôle les sessions (conformes, hors JIT)
+├── screenshots/                           # captures des trois volets (18 fichiers)
+├── tests/                                 # tests Pester
+│   ├── Bastion.Tests.ps1                  # sessions du bastion
+│   ├── Jit.Tests.ps1                      # attribution et révocation JIT
+│   ├── Quality.Tests.ps1                  # analyse statique de tous les scripts (PSScriptAnalyzer)
+│   ├── Regression.Tests.ps1               # résultats publiés rejoués
+│   ├── Revocations.Tests.ps1              # passage et tâche planifiés
+│   ├── TestHelpers.ps1                    # doublures communes aux tests
+│   └── Vault.Tests.ps1                    # stockage, retrait et rotation des secrets
+├── .gitignore                             # fichiers exclus du dépôt
+├── Add-VaultSecret.ps1                    # volet 2 : range un secret dans le coffre
+├── Export-VaultInventory.ps1              # inventaire du coffre, sans aucun secret
+├── Get-PrivilegedAccountReview.ps1        # volet 4 : revue des comptes à privilèges
+├── Get-VaultSecret.ps1                    # retrait d'un secret (justification obligatoire)
+├── Grant-JitAccess.ps1                    # volet 1 : accorde un accès juste-à-temps, approuvé par une autre personne
+├── Invoke-PamRevocations.ps1              # passage planifié : accès JIT échus et sessions de bastion à fermer
+├── JIT_Access_Ledger.csv                  # registre des accès JIT accordés et révoqués
+├── jit-policy.json                        # politique d'attribution (durées, comptes, approbation)
+├── LICENSE                                # Licence MIT
+├── Privileged_Account_Review.csv          # résultat de la revue des comptes à privilèges
+├── PSScriptAnalyzerSettings.psd1          # réglages de l'analyse statique
+├── README.md                              # ce document
+├── Register-PamRevocationTask.ps1         # crée la tâche planifiée de révocation
+├── Revoke-ExpiredJitAccess.ps1            # retire les accès JIT arrivés à expiration
+├── Rotate-VaultSecret.ps1                 # fait tourner un secret après usage (change le mot de passe AD)
+└── Vault_Inventory.csv                    # inventaire du coffre
+```
+
 ## ✅ Tests
 
 Chaque push et chaque pull request lancent les tests ([`tests/`](tests/), Pester) sous **Windows
