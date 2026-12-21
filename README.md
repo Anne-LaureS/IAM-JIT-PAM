@@ -9,14 +9,13 @@
 ![PAM](https://img.shields.io/badge/PAM-Bastion%20Guacamole-0d1117?style=for-the-badge)
 ![Okta](https://img.shields.io/badge/Okta-SAML%20%C2%B7%20MFA-007DC1?style=for-the-badge&logo=okta&logoColor=white)
 
-Trois volets PAM (Privileged Access Management) du portfolio : l'accès **juste-à-temps** (JIT :
-une appartenance à un groupe à privilège accordée pour une durée limitée, révoquée
-automatiquement à l'expiration) et le **coffre-fort de secrets** (stockage chiffré d'un mot de
-passe de compte de service, retrait tracé, rotation réelle côté AD après usage) : le genre de
-mécanismes qu'industrialisent des outils du marché (CyberArk, HashiCorp Vault, BeyondTrust),
-construits ici eux-mêmes et le **bastion d'administration** (sessions à privilèges ouvertes par un
-point de passage unique, avec authentification forte, mot de passe injecté depuis le coffre et
-enregistrement). Une **revue des comptes à privilèges** complète l'ensemble : qui détient déjà un rôle
+Trois volets PAM (Privileged Access Management) du portfolio, construits ici eux-mêmes alors que des
+outils du marché les industrialisent (CyberArk, HashiCorp Vault, BeyondTrust) : l'accès
+**juste-à-temps** (JIT : une appartenance à un groupe à privilège accordée pour une durée limitée,
+révoquée automatiquement à l'expiration), le **coffre-fort de secrets** (stockage chiffré d'un mot de
+passe de compte de service, retrait tracé, rotation réelle côté AD après usage) et le **bastion
+d'administration** (sessions à privilèges ouvertes par un point de passage unique, avec
+authentification forte, mot de passe injecté depuis le coffre et enregistrement). Une **revue des comptes à privilèges** complète l'ensemble : qui détient déjà un rôle
 d'administration et avec quel type de compte.
 
 Active Directory n'a pas de mécanisme natif d'appartenance à groupe à durée limitée simple
@@ -235,7 +234,7 @@ L'exemple de bout en bout ci-dessous (`jdupont`, avant la politique) serait aujo
 précisément le cas que la règle du compte dédié écarte.
 
 **`PAM-Privileged-Test`** est un groupe dédié à ce lab, créé manuellement au préalable dans
-`OU=Applications` ou équivalent, ce script ne crée jamais le groupe cible : un groupe à
+`OU=Applications` ou équivalent : ce script ne crée jamais le groupe cible : un groupe à
 privilège doit déjà exister avec ses délégations réelles, seule l'appartenance temporaire est
 gérée ici.
 
@@ -435,8 +434,10 @@ Contrôles : privilège porté par un compte nominatif, compte privilégié abse
 d'administration ou de service sans propriétaire, compte dormant (`-DormantDays`, 90 jours),
 compte désactivé qui garde des rôles, compte de test actif.
 
-Sur le lab ([`Privileged_Account_Review.csv`](Privileged_Account_Review.csv)) : **32 comptes examinés,
-14 conformes, 18 à traiter**.
+Sur les données d'exemple ([`Privileged_Account_Review.csv`](Privileged_Account_Review.csv)), c'est-à-dire l'audit d'origine du lab,
+avant les révocations de novembre et les corrections du 16/12/2026 : **32 comptes examinés,
+14 conformes, 18 à traiter**. Depuis, `legacy-admin` a perdu son rôle et été désactivé, et le privilège
+permanent d'`adm-cbonnin` est passé en juste-à-temps (voir plus haut).
 
 ![Revue des comptes à privilèges](screenshots/revue-comptes-privileges.png)
 
