@@ -11,16 +11,16 @@
 Le bastion est le point de passage obligé de l'administration du contrôleur de domaine. Apache
 Guacamole, open source, ouvre la session RDP dans le navigateur. Sur DC1, aucun compte
 d'administration humain ne peut ouvrir de session à distance : seul le compte réservé au bastion le
-peut, et son mot de passe ne sort jamais du coffre.
+peut et son mot de passe ne sort jamais du coffre.
 
 | Exigence PAM | Comment le lab y répond |
 |---|---|
-| Point d'accès unique | RDP sur DC1 autorisé seulement depuis l'adresse du bastion (pare-feu Windows), et pour le seul groupe Administrateurs (droit « ouverture de session par les services Bureau à distance ») |
+| Point d'accès unique | RDP sur DC1 autorisé seulement depuis l'adresse du bastion (pare-feu Windows) et pour le seul groupe Administrateurs (droit « ouverture de session par les services Bureau à distance ») |
 | Authentification forte | connexion au bastion par Okta (SAML), politique « Lab - MFA obligatoire » : deux facteurs |
 | Moindre privilège dans le temps | une session s'accorde juste à temps, pour une cible et une durée limitées, avec motif et approbateur ([`bastion-policy.json`](bastion-policy.json)) |
-| Secret jamais exposé | le mot de passe du compte `adm-bastion-dc` est injecté dans la session depuis le coffre d'IAM-JIT-PAM : la personne ne le voit pas, et il change à la fin de la session |
+| Secret jamais exposé | le mot de passe du compte `adm-bastion-dc` est injecté dans la session depuis le coffre d'IAM-JIT-PAM : la personne ne le voit pas et il change à la fin de la session |
 | Traçabilité | chaque session est enregistrée (vidéo et frappes clavier), rejouable depuis l'historique du bastion ; retraits du coffre et sessions accordées sont consignés |
-| Contrôle | `Test-BastionSessions.ps1` vérifie que chaque session a un ticket valide et un enregistrement, et qu'aucune connexion RDP au DC ne contourne le bastion |
+| Contrôle | `Test-BastionSessions.ps1` vérifie que chaque session a un ticket valide et un enregistrement et qu'aucune connexion RDP au DC ne contourne le bastion |
 | Détection en temps réel | un agent Wazuh sur DC1 envoie le journal Sécurité au SIEM du lab : toute session RDP ouverte par un autre compte qu'`adm-bastion-dc` déclenche une alerte de niveau 12 dans les secondes qui suivent |
 
 ## 🏗️ Architecture
@@ -55,7 +55,7 @@ flowchart LR
    ```
    La politique refuse une durée hors limite, un approbateur absent ou identique au demandeur, une
    cible ou une personne inconnue. Le secret est retiré du coffre (motif et ticket consignés), une
-   connexion « DC1 - BAST-<date-heure> » est créée avec le mot de passe injecté, et elle n'est
+   connexion « DC1 - BAST-<date-heure> » est créée avec le mot de passe injecté et elle n'est
    visible que de la personne autorisée.
 
 2. **Connexion au bastion par Okta**, deux facteurs :
@@ -63,7 +63,7 @@ flowchart LR
 
    <img src="../screenshots/bastion-connexion-okta.png" alt="Page de connexion Okta pour Lab - Bastion" width="340">
 
-3. **Session sur le DC**, ouverte en `adm-bastion-dc` sans saisie de mot de passe, et enregistrée :
+3. **Session sur le DC**, ouverte en `adm-bastion-dc` sans saisie de mot de passe et enregistrée :
 
    ![Session RDP sur DC1 à travers le bastion](../screenshots/bastion-session-dc1.png)
 
@@ -76,7 +76,7 @@ flowchart LR
    session en cours, supprime la connexion et fait tourner le mot de passe d'`adm-bastion-dc` dans
    l'AD et dans le coffre : le mot de passe injecté ne vaut plus rien. `-Ticket` ferme une session
    avant l'échéance. Si l'AD refuse la rotation, la session passe à `RotationPending` : le mot de
-   passe injecté reste valable, la rotation est donc retentée à chaque passage jusqu'à réussir, et
+   passe injecté reste valable, la rotation est donc retentée à chaque passage jusqu'à réussir et
    le script se termine avec le code 1 pour que la tâche planifiée le signale.
 
 **Le contournement est refusé.** Un compte d'administration humain, avec son mot de passe correct, ne
@@ -108,13 +108,13 @@ Résultat sur le lab ([`Bastion_Session_Audit.csv`](Bastion_Session_Audit.csv)) 
 | DC1, journal Sécurité | ouvertures de session RDP | toutes avec `adm-bastion-dc`, aux minutes des sessions du bastion : aucun RDP hors bastion |
 
 Statuts possibles : Conforme, Hors ticket (pas de ticket, ou session hors de sa période), Sans
-enregistrement, Accès de secours (compte local `guacadmin`), et pour le DC : RDP hors bastion.
+enregistrement, Accès de secours (compte local `guacadmin`) et pour le DC : RDP hors bastion.
 
 ### 🚨 Détection en temps réel (Wazuh)
 
 Le contrôle ci-dessus se lance à la demande. Entre deux contrôles, le SIEM Wazuh du
 [lab Kubernetes](https://github.com/Anne-LaureS/Kubernetes-Kind-HA-Lab#-agent-windows-sur-le-contrôleur-de-domaine--alerte--rdp-hors-bastion-)
-prend le relais : un agent sur DC1 lui envoie le journal Sécurité, et trois règles classent chaque
+prend le relais : un agent sur DC1 lui envoie le journal Sécurité et trois règles classent chaque
 ouverture de session RDP.
 
 | Règle | Niveau | Évènement |

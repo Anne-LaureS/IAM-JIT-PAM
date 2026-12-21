@@ -5,7 +5,7 @@
 
 .DESCRIPTION
     Pensé pour tourner périodiquement (tâche planifiée en production, ex: toutes les 5 minutes)
-    — ce script est le mécanisme de révocation qui referme la boucle ouverte par
+    : ce script est le mécanisme de révocation qui referme la boucle ouverte par
     Grant-JitAccess.ps1. Ne casse jamais sur une ligne : un accès déjà retiré manuellement entre
     temps est signalé (ExpiredManually), pas traité comme une erreur bloquante pour le reste du lot.
     Si le retrait échoue alors que la personne est encore membre du groupe, ou que l'annuaire ne
@@ -40,7 +40,7 @@ param(
 $csvEncoding = if ($PSVersionTable.PSVersion.Major -ge 6) { 'utf8BOM' } else { 'UTF8' }
 
 if (-not (Test-Path $LedgerCsv)) {
-    Write-Host "Aucun registre trouvé ($LedgerCsv) — rien à traiter." -ForegroundColor Green
+    Write-Host "Aucun registre trouvé ($LedgerCsv) : rien à traiter." -ForegroundColor Green
     exit 0
 }
 
@@ -87,10 +87,10 @@ foreach ($row in $ledgerRows) {
         if ($state -eq 'Gone') {
             $row.Status = "ExpiredManually"
             $alreadyRemovedCount++
-            Write-Host "ATTENTION : $($row.Person) -> $($row.Group) déjà retiré ou introuvable — marqué ExpiredManually." -ForegroundColor Yellow
+            Write-Host "ATTENTION : $($row.Person) -> $($row.Group) déjà retiré ou introuvable, marqué ExpiredManually." -ForegroundColor Yellow
         } else {
             $failedCount++
-            Write-Host "ERREUR : $($row.Person) -> $($row.Group) non retiré ($removeError) — reste Active, retenté au prochain passage." -ForegroundColor Red
+            Write-Host "ERREUR : $($row.Person) -> $($row.Group) non retiré ($removeError), reste Active, retenté au prochain passage." -ForegroundColor Red
         }
     }
 }

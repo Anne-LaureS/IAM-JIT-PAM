@@ -9,24 +9,24 @@
 ![PAM](https://img.shields.io/badge/PAM-Bastion%20Guacamole-0d1117?style=for-the-badge)
 ![Okta](https://img.shields.io/badge/Okta-SAML%20%C2%B7%20MFA-007DC1?style=for-the-badge&logo=okta&logoColor=white)
 
-Trois volets PAM (Privileged Access Management) du portfolio : l'accès **juste-à-temps** (JIT —
+Trois volets PAM (Privileged Access Management) du portfolio : l'accès **juste-à-temps** (JIT :
 une appartenance à un groupe à privilège accordée pour une durée limitée, révoquée
 automatiquement à l'expiration) et le **coffre-fort de secrets** (stockage chiffré d'un mot de
-passe de compte de service, retrait tracé, rotation réelle côté AD après usage) — le genre de
+passe de compte de service, retrait tracé, rotation réelle côté AD après usage) : le genre de
 mécanismes qu'industrialisent des outils du marché (CyberArk, HashiCorp Vault, BeyondTrust),
-construits ici eux-mêmes, et le **bastion d'administration** (sessions à privilèges ouvertes par un
+construits ici eux-mêmes et le **bastion d'administration** (sessions à privilèges ouvertes par un
 point de passage unique, avec authentification forte, mot de passe injecté depuis le coffre et
 enregistrement). Une **revue des comptes à privilèges** complète l'ensemble : qui détient déjà un rôle
-d'administration, et avec quel type de compte.
+d'administration et avec quel type de compte.
 
 Active Directory n'a pas de mécanisme natif d'appartenance à groupe à durée limitée simple
-d'accès — la vraie fonctionnalité PAM de Microsoft (Privileged Access Management dans
+d'accès : la vraie fonctionnalité PAM de Microsoft (Privileged Access Management dans
 Microsoft Identity Manager) nécessite une forêt d'administration séparée (« forêt bastion »), hors de
 portée d'un lab mono-domaine ; le bastion d'administration du volet 3 est un autre mécanisme, au niveau
 des sessions.
 
 Testé contre le même lab Active Directory (Windows Server 2022, `DC1.society.local`) que le
-reste du portfolio — géré au quotidien par
+reste du portfolio : géré au quotidien par
 [IAM-JML-Lifecycle](https://github.com/Anne-LaureS/IAM-JML-Lifecycle) pour l'appartenance
 standard, ce repo pour l'accès à privilège (temporaire ou secret partagé). Phase 4 (PAM) de
 [IAM-Governance-Roadmap](https://github.com/Anne-LaureS/IAM-Governance-Roadmap).
@@ -113,16 +113,16 @@ IAM-JIT-PAM/
 └── Vault_Inventory.csv                    # inventaire du coffre
 ```
 
-## 1️⃣ Volet 1 — Accès juste-à-temps (Just-In-Time access)
+## 1️⃣ Volet 1 : Accès juste-à-temps (Just-In-Time access)
 
-Un registre des accords + une révocation planifiée toutes les 5 minutes — une pratique
+Un registre des accords + une révocation planifiée toutes les 5 minutes : une pratique
 réelle et courante en entreprise avant l'adoption d'un outil PAM du marché.
 
 ### ⚙️ Les scripts
 
 | Script | Rôle |
 |---|---|
-| [`Grant-JitAccess.ps1`](Grant-JitAccess.ps1) | Ajoute une personne à un groupe à privilège pour une durée donnée, avec justification obligatoire, après contrôle de la politique ([`jit-policy.json`](jit-policy.json)), et l'enregistre dans le registre |
+| [`Grant-JitAccess.ps1`](Grant-JitAccess.ps1) | Ajoute une personne à un groupe à privilège pour une durée donnée, avec justification obligatoire, après contrôle de la politique ([`jit-policy.json`](jit-policy.json)) et l'enregistre dans le registre |
 | [`Revoke-ExpiredJitAccess.ps1`](Revoke-ExpiredJitAccess.ps1) | Retire l'accès de toutes les lignes du registre dont l'expiration est dépassée |
 | [`Invoke-PamRevocations.ps1`](Invoke-PamRevocations.ps1) | Passage planifié : révoque les accès JIT échus et ferme les sessions de bastion échues, avec des identifiants retirés du coffre, seulement s'il y a quelque chose à faire |
 | [`Register-PamRevocationTask.ps1`](Register-PamRevocationTask.ps1) | Crée la tâche planifiée qui lance ce passage toutes les 5 minutes |
@@ -143,7 +143,7 @@ La révocation ne dépend de personne : la tâche planifiée « IAM-JIT-PAM - r�
 
 Test réel : accès JIT de 2 minutes accordé à `adm-mfabre` à 17:37:20. La tâche passe à 17:40,
 retire `svc-jit-pam` du coffre (motif « Révocation planifiée : 1 accès JIT échu(s) »), révoque
-l'accès, termine avec le code `0`, et le groupe est vide :
+l'accès, termine avec le code `0` et le groupe est vide :
 
 ```text
 2026-11-29 17:40:03  JIT : 1 accès échu(s) traité(s) (adm-mfabre -> PAM-Privileged-Test)
@@ -226,22 +226,22 @@ l'expiration.
 ![Révocation à l'expiration](screenshots/jit-revocation.png)
 
 Ce test a mis au jour un défaut, corrigé : sous Windows PowerShell 5.1, un registre d'une seule ligne
-était lu comme un objet seul, et l'ajout d'une ligne échouait **après** l'ajout au groupe. Le privilège
+était lu comme un objet seul et l'ajout d'une ligne échouait **après** l'ajout au groupe. Le privilège
 restait alors en place sans ligne au registre, donc sans révocation possible. Désormais la lecture
-renvoie toujours une liste, et si l'écriture du registre échoue, le script retire l'accès qu'il
+renvoie toujours une liste et si l'écriture du registre échoue, le script retire l'accès qu'il
 vient d'accorder.
 
 L'exemple de bout en bout ci-dessous (`jdupont`, avant la politique) serait aujourd'hui refusé : c'est
 précisément le cas que la règle du compte dédié écarte.
 
 **`PAM-Privileged-Test`** est un groupe dédié à ce lab, créé manuellement au préalable dans
-`OU=Applications` ou équivalent — ce script ne crée jamais le groupe cible : un groupe à
+`OU=Applications` ou équivalent, ce script ne crée jamais le groupe cible : un groupe à
 privilège doit déjà exister avec ses délégations réelles, seule l'appartenance temporaire est
 gérée ici.
 
 ### 🤖 Compte de service du JIT et détection des attributions hors JIT
 
-Le JIT écrit dans l'annuaire avec son propre compte, **`svc-jit-pam`**, et non avec un compte
+Le JIT écrit dans l'annuaire avec son propre compte, **`svc-jit-pam`** et non avec un compte
 d'administration du domaine :
 
 | Mesure | Mise en œuvre sur le lab |
@@ -253,7 +253,7 @@ d'administration du domaine :
 
 Ce compte dédié rend aussi l'attribution **hors JIT** visible. Le SIEM Wazuh du
 [lab Kubernetes](https://github.com/Anne-LaureS/Kubernetes-Kind-HA-Lab) reçoit le journal Sécurité
-de DC1, et ses règles distinguent les ajouts aux groupes à privilège (`PAM-*`, rôles `*-Admin`,
+de DC1 et ses règles distinguent les ajouts aux groupes à privilège (`PAM-*`, rôles `*-Admin`,
 groupes de niveau 0 reconnus par leur SID) selon le compte qui les fait :
 
 | Règle | Niveau | Évènement |
@@ -284,7 +284,7 @@ Testé pour de vrai contre le lab (`jdupont` → `PAM-Privileged-Test`, 2 minute
 ![Accès JIT accordé](screenshots/grant-success.png)
 
 Un `Revoke-ExpiredJitAccess.ps1` lancé avant l'expiration confirme correctement qu'il n'y a
-rien à faire (`Toujours actifs : 1`, `Accès révoqués : 0`) — il ne révoque jamais un accès en
+rien à faire (`Toujours actifs : 1`, `Accès révoqués : 0`), il ne révoque jamais un accès en
 avance. Une fois l'expiration passée :
 
 ```powershell
@@ -293,30 +293,30 @@ avance. Une fois l'expiration passée :
 
 ![Accès JIT révoqué à l'expiration](screenshots/revoke-success.png)
 
-`jdupont` a bien perdu l'appartenance à `PAM-Privileged-Test`, et le registre
+`jdupont` a bien perdu l'appartenance à `PAM-Privileged-Test` et le registre
 ([`JIT_Access_Ledger.csv`](JIT_Access_Ledger.csv)) marque la ligne `Expired`.
 
 ### 🔐 Sécurité (volet JIT)
 
-- Groupe cible jamais créé automatiquement — seule l'appartenance temporaire est gérée, pas la
+- Groupe cible jamais créé automatiquement : seule l'appartenance temporaire est gérée, pas la
   création de périmètres à privilège.
 - `-DurationMinutes` et `-Reason` sont obligatoires, sans valeur par défaut : un accès à
-  privilège sans limite de temps ni justification n'est pas un JIT, et n'est pas auditable.
-- Le registre (`JIT_Access_Ledger.csv`) trace qui a demandé quoi, jusqu'à quand, pourquoi, et
-  qui a autorisé — c'est la piste d'audit du dispositif, pas un simple journal technique.
+  privilège sans limite de temps ni justification n'est pas un JIT et n'est pas auditable.
+- Le registre (`JIT_Access_Ledger.csv`) trace qui a demandé quoi, jusqu'à quand, pourquoi et
+  qui a autorisé : c'est la piste d'audit du dispositif, pas un simple journal technique.
 - `Revoke-ExpiredJitAccess.ps1` ne casse jamais sur une ligne : un accès déjà retiré
   manuellement entre-temps est signalé (`ExpiredManually`) plutôt que de faire échouer le
   traitement des autres lignes du lot. Il ne conclut à un retrait manuel qu'après avoir vérifié
   dans l'annuaire que le compte n'est plus membre du groupe : si le retrait échoue alors que le
   compte l'est encore, ou si l'annuaire ne répond pas, la ligne reste `Active` pour être retentée
-  au passage suivant, et le script se termine avec le code 1 pour que la tâche planifiée le
+  au passage suivant et le script se termine avec le code 1 pour que la tâche planifiée le
   signale. Un privilège ne peut pas sortir du registre en restant en place.
 
-## 2️⃣ Volet 2 — Coffre-fort de secrets
+## 2️⃣ Volet 2 : Coffre-fort de secrets
 
 Stockage chiffré (AES-256, natif PowerShell) d'un mot de passe de compte de service, retrait
-("checkout") tracé avec justification, et rotation qui change réellement le mot de passe côté
-AD — pas seulement côté coffre-fort.
+("checkout") tracé avec justification et rotation qui change réellement le mot de passe côté
+AD : pas seulement côté coffre-fort.
 
 ### ⚙️ Les scripts
 
@@ -344,7 +344,7 @@ Puis le cycle de vie complet du secret :
 # Le retirer pour un usage ponctuel (justification obligatoire)
 .\Get-VaultSecret.ps1 -SecretName "svc-vault-test" -Reason "Maintenance planifiée"
 
-# Le faire tourner après usage — change réellement le mot de passe AD
+# Le faire tourner après usage : change réellement le mot de passe AD
 .\Rotate-VaultSecret.ps1 -SecretName "svc-vault-test"
 ```
 
@@ -358,7 +358,7 @@ Testé pour de vrai contre le lab (`svc-vault-test`) :
 
 ![Secret stocké avec succès](screenshots/vault-add-success.png)
 
-Retrait avec justification obligatoire — le secret est rendu en `SecureString`, jamais affiché
+Retrait avec justification obligatoire : le secret est rendu en `SecureString`, jamais affiché
 en clair sur la console :
 
 ```powershell
@@ -368,7 +368,7 @@ en clair sur la console :
 ![Secret retiré avec justification](screenshots/vault-get-success.png)
 
 Le retrait est journalisé dans [`Vault_Checkout_Ledger.csv`](Vault_Checkout_Ledger.csv). Rotation
-ensuite — change réellement le mot de passe côté AD, pas seulement côté coffre-fort :
+ensuite : change réellement le mot de passe côté AD, pas seulement côté coffre-fort :
 
 ```powershell
 .\Rotate-VaultSecret.ps1 -SecretName "svc-vault-test"
@@ -378,24 +378,24 @@ ensuite — change réellement le mot de passe côté AD, pas seulement côté c
 
 ### 🔐 Sécurité (volet coffre-fort)
 
-- **Clé de chiffrement en fichier (`vault.key`), pas un HSM** — limite assumée d'un lab, pas ce
+- **Clé de chiffrement en fichier (`vault.key`), pas un HSM** : limite assumée d'un lab, pas ce
   qu'utiliserait un vrai produit PAM en production (CyberArk/HashiCorp Vault reposent sur un
   HSM ou un service de gestion de clés dédié). La clé n'est jamais régénérée automatiquement :
   une régénération rendrait tous les secrets déjà stockés illisibles.
-- `Get-VaultSecret.ps1` ne montre jamais le secret en clair sur la console — il est retourné en
+- `Get-VaultSecret.ps1` ne montre jamais le secret en clair sur la console : il est retourné en
   `SecureString` dans l'objet résultat, à l'appelant de le manipuler s'il en a besoin.
-- Chaque retrait est obligatoirement justifié et journalisé (`Vault_Checkout_Ledger.csv`) —
+- Chaque retrait est obligatoirement justifié et journalisé (`Vault_Checkout_Ledger.csv`) :
   même discipline que le registre JIT.
 - `Rotate-VaultSecret.ps1` change le mot de passe réellement côté AD avant de mettre à jour le
-  coffre-fort — un ancien secret retiré avant rotation cesse de fonctionner, ce n'est pas
+  coffre-fort : un ancien secret retiré avant rotation cesse de fonctionner, ce n'est pas
   cosmétique. Le nouveau mot de passe (20 caractères, les 4 catégories) est tiré par le
   générateur cryptographique du système, jamais par `Get-Random`, prévisible ; il est construit
   directement en `SecureString` et chiffré avant le changement dans l'AD : si l'AD refuse, le
-  coffre garde l'ancien secret, et un échec du chiffrement ne laisse pas un compte dont le
+  coffre garde l'ancien secret et un échec du chiffrement ne laisse pas un compte dont le
   nouveau mot de passe ne serait stocké nulle part.
 - Avec une autre clé, `Get-VaultSecret.ps1` échoue : rien n'est restitué ni consigné comme retrait.
 
-## 3️⃣ Volet 3 — Bastion d'administration
+## 3️⃣ Volet 3 : Bastion d'administration
 
 <p align="center"><img src="screenshots/logo-apache-guacamole.png" alt="Apache Guacamole" width="260"><br><sub>Logo : marque de The Apache Software Foundation</sub></p>
 
@@ -413,7 +413,7 @@ session, session **enregistrée**. Sur DC1, aucun compte d'administration humain
 | [`Revoke-ExpiredBastionSessions.ps1`](bastion-lab/Revoke-ExpiredBastionSessions.ps1) | à l'échéance : coupe la session, supprime la connexion, fait tourner le mot de passe |
 | [`Test-BastionSessions.ps1`](bastion-lab/Test-BastionSessions.ps1) | contrôle : ticket valide et enregistrement pour chaque session, aucun RDP au DC hors bastion |
 
-Sur le lab : 4 sessions sur 4 conformes, et toutes les ouvertures de session RDP de DC1 sont celles du
+Sur le lab : 4 sessions sur 4 conformes et toutes les ouvertures de session RDP de DC1 sont celles du
 compte du bastion. Entre deux contrôles, le SIEM Wazuh du
 [lab Kubernetes](https://github.com/Anne-LaureS/Kubernetes-Kind-HA-Lab) surveille DC1 en continu : une
 session RDP ouverte par un autre compte, même un accès de secours, déclenche une alerte de niveau 12
@@ -421,7 +421,7 @@ dans les secondes qui suivent ([détail](bastion-lab/README.md#-détection-en-te
 
 ## 4️⃣ Revue des comptes à privilèges
 
-Le JIT encadre l'accès qu'on accorde. Encore faut-il savoir **qui détient déjà** un privilège, et
+Le JIT encadre l'accès qu'on accorde. Encore faut-il savoir **qui détient déjà** un privilège et
 avec quel compte. [`Get-PrivilegedAccountReview.ps1`](Get-PrivilegedAccountReview.ps1) croise, sans accès
 à l'annuaire, l'audit des rôles, l'inventaire des comptes et le registre des comptes techniques
 (catalogue des comptes `Admin`, `Service`, `Builtin`, `Test`, avec leur propriétaire). Par défaut, il
@@ -461,17 +461,17 @@ tous les comptes, sans rien apprendre.
 Chaque push et chaque pull request lancent les tests ([`tests/`](tests/), Pester) sous **Windows
 PowerShell 5.1 et sous PowerShell 7**. L'annuaire et l'API du bastion ne sont pas joignables depuis
 GitHub Actions : les tests les remplacent par des doublures qui consignent chaque appel. On vérifie
-ainsi ce que chaque script aurait fait dans l'AD et dans le bastion, et surtout ce qu'il fait quand
+ainsi ce que chaque script aurait fait dans l'AD et dans le bastion et surtout ce qu'il fait quand
 ils refusent ou ne répondent pas.
 
 | Fichier | Ce qu'il vérifie |
 |---|---|
 | [`Jit.Tests.ps1`](tests/Jit.Tests.ps1) | Chaque règle de `jit-policy.json` (durée maximale par groupe et par défaut, compte d'administration dédié, approbateur obligatoire, ni le bénéficiaire, ni le compte qui écrit, ni la personne qui lance le script ne s'approuvent) refuse sans rien écrire dans l'annuaire ; registre complet, avec la personne qui lance le script quand le JIT écrit avec son compte de service, y compris à partir d'un registre d'une seule ligne à l'ancien format ; attribution annulée si le registre ne peut pas être écrit ; à l'expiration, retrait des seuls accès échus, `ExpiredManually` seulement si le compte n'est vraiment plus membre, sinon ligne gardée `Active` et retentée |
 | [`Vault.Tests.ps1`](tests/Vault.Tests.ps1) | Clé AES-256, aucun secret en clair dans `Vault.json`, restitution exacte, motif consigné à chaque retrait, remplacement d'un secret sans toucher aux autres, refus d'un secret inconnu ou d'une autre clé sans rien consigner ; rotation : même mot de passe dans l'AD et dans le coffre, 20 caractères et 4 catégories, jamais deux fois le même sur 15 rotations, coffre intact si l'AD refuse |
-| [`Bastion.Tests.ps1`](tests/Bastion.Tests.ps1) | Chaque règle de `bastion-policy.json` refuse sans appeler le bastion ni le coffre ; une session accordée injecte le compte et le mot de passe du coffre, est enregistrée (vidéo et frappes), visible de la seule personne autorisée, consignée avec son échéance ; la connexion est retirée si le droit ou le registre ne peuvent pas être écrits ; à l'échéance, session coupée, connexion supprimée, mot de passe changé, et rotation retentée (`RotationPending`) tant que l'AD la refuse ; le contrôle classe chaque session (conforme, sans enregistrement, hors ticket, accès de secours) et chaque RDP sur le DC |
+| [`Bastion.Tests.ps1`](tests/Bastion.Tests.ps1) | Chaque règle de `bastion-policy.json` refuse sans appeler le bastion ni le coffre ; une session accordée injecte le compte et le mot de passe du coffre, est enregistrée (vidéo et frappes), visible de la seule personne autorisée, consignée avec son échéance ; la connexion est retirée si le droit ou le registre ne peuvent pas être écrits ; à l'échéance, session coupée, connexion supprimée, mot de passe changé et rotation retentée (`RotationPending`) tant que l'AD la refuse ; le contrôle classe chaque session (conforme, sans enregistrement, hors ticket, accès de secours) et chaque RDP sur le DC |
 | [`Revocations.Tests.ps1`](tests/Revocations.Tests.ps1) | Passage planifié : aucun retrait du coffre ni appel quand rien n'est échu ; un accès JIT échu est révoqué avec `svc-jit-pam`, une session de bastion échue ou en attente de rotation avec `adm-bastion-dc`, un seul retrait motivé par passage ; l'échec d'une révocation donne le code 1 et une ligne de journal sans bloquer l'autre ; secret absent du coffre. Tâche : toutes les 5 minutes, Windows PowerShell sans interaction, S4U sans privilège élevé, une instance à la fois |
 | [`Regression.Tests.ps1`](tests/Regression.Tests.ps1) | La revue des comptes à privilèges, rejouée sur les données d'exemple d'IAM-Access-Recertification, reproduit exactement [`Privileged_Account_Review.csv`](Privileged_Account_Review.csv), qui alimente le dashboard |
-| [`Quality.Tests.ps1`](tests/Quality.Tests.ps1) | Analyse statique (PSScriptAnalyzer) de tous les scripts, zéro avertissement avec les réglages de [`PSScriptAnalyzerSettings.psd1`](PSScriptAnalyzerSettings.psd1), et encodage UTF-8 avec BOM |
+| [`Quality.Tests.ps1`](tests/Quality.Tests.ps1) | Analyse statique (PSScriptAnalyzer) de tous les scripts, zéro avertissement avec les réglages de [`PSScriptAnalyzerSettings.psd1`](PSScriptAnalyzerSettings.psd1) et encodage UTF-8 avec BOM |
 
 ```powershell
 Install-Module Pester -RequiredVersion 6.2.0 -Scope CurrentUser -SkipPublisherCheck
@@ -482,7 +482,7 @@ Invoke-Pester .\tests   # IAM-Access-Recertification cloné à côté pour la re
 ## 🔐 Précautions communes
 
 - **Fichiers `.ps1`/`.csv`/`.json` en UTF-8 avec BOM** dès leur création, comme le reste du
-  portfolio — Windows PowerShell 5.1 lit mal les accents sans ce marqueur en tête de fichier.
+  portfolio : Windows PowerShell 5.1 lit mal les accents sans ce marqueur en tête de fichier.
 - **Ne jamais utiliser ces scripts (JIT ou coffre-fort) sur Domain Admins ou un compte/groupe
   sensible réel** en dehors d'un périmètre de test dédié.
 

@@ -8,7 +8,7 @@
     accessible simplement (la fonctionnalité PAM de Microsoft nécessite une forêt bastion MIM
     PAM séparée). Ce script construit le mécanisme lui-même : il ajoute la personne au groupe
     demandé, puis enregistre l'accord (qui, quel groupe, jusqu'à quand, pourquoi, par qui) dans
-    un registre CSV — Revoke-ExpiredJitAccess.ps1 s'appuie ensuite sur ce registre pour retirer
+    un registre CSV : Revoke-ExpiredJitAccess.ps1 s'appuie ensuite sur ce registre pour retirer
     l'accès à l'expiration.
 
     Ne crée jamais le groupe cible s'il n'existe pas : un groupe à privilège doit déjà exister
@@ -32,11 +32,11 @@
     en dehors d'un lab de test.
 
 .PARAMETER DurationMinutes
-    Durée de l'accès en minutes. Obligatoire — pas de valeur par défaut implicite qui masquerait
+    Durée de l'accès en minutes. Obligatoire : pas de valeur par défaut implicite qui masquerait
     un oubli de préciser la durée (un accès à privilège sans limite de temps n'est pas du JIT).
 
 .PARAMETER Reason
-    Justification de la demande — obligatoire, un accès à privilège sans motif n'est pas
+    Justification de la demande : obligatoire, un accès à privilège sans motif n'est pas
     auditable.
 
 .PARAMETER Server
