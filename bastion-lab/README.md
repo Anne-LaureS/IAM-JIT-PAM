@@ -89,7 +89,7 @@ Droits relevés sur DC1 :
 | Droit | Titulaires |
 |---|---|
 | Ouverture de session par les services Bureau à distance | `BUILTIN\Administrateurs` |
-| Membres effectifs d'Administrateurs | `adm-bastion-dc` (sous coffre, via le bastion) ; `Administrateur`, `kamenjah` (accès de secours) |
+| Membres effectifs d'Administrateurs | `adm-bastion-dc` (sous coffre, via le bastion) ; `Administrateur`, `compte-perso` (compte d'administration personnel) : accès de secours |
 | Comptes d'administration humains (`adm-*`) | aucun n'est administrateur : RDP refusé |
 
 ## 🔍 Contrôle des sessions
@@ -159,7 +159,7 @@ Kubernetes.
 - Le bastion tourne sur le poste d'administration : pour le DC, les deux ont la même adresse. Le
   verrouillage repose donc sur les droits (seul le compte du bastion peut ouvrir une session à
   distance), pas sur l'adresse. En production, le bastion a sa propre machine et son propre réseau.
-- `Administrateur` et `kamenjah` gardent leur droit RDP : ce sont les accès de secours du lab.
+- `Administrateur` et le compte d'administration personnel (`compte-perso`) gardent leur droit RDP : ce sont les accès de secours du lab.
   Chaque usage en RDP déclenche une alerte Wazuh de niveau 12. En production, ils seraient en plus
   sous coffre, avec un mot de passe changé après chaque usage.
 - Le compte local `guacadmin` reste utilisable en secours ; ses sessions sont signalées « Accès de
