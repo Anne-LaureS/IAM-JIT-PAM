@@ -436,7 +436,7 @@ compte désactivé qui garde des rôles, compte de test actif.
 
 Sur les données d'exemple ([`Privileged_Account_Review.csv`](Privileged_Account_Review.csv)), c'est-à-dire l'audit d'origine du lab,
 avant les révocations de novembre et les corrections du 16/12/2026 : **32 comptes examinés,
-14 conformes, 18 à traiter**. Depuis, `legacy-admin` a perdu son rôle et été désactivé, et le privilège
+14 conformes, 18 à traiter**. Depuis, `legacy-admin` a perdu son rôle et a été désactivé ; le privilège
 permanent d'`adm-cbonnin` est passé en juste-à-temps (voir plus haut).
 
 ![Revue des comptes à privilèges](screenshots/revue-comptes-privileges.png)
