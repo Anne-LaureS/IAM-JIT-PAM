@@ -424,34 +424,39 @@ Le JIT encadre l'accès qu'on accorde. Encore faut-il savoir **qui détient déj
 avec quel compte. [`Get-PrivilegedAccountReview.ps1`](Get-PrivilegedAccountReview.ps1) croise, sans accès
 à l'annuaire, l'audit des rôles, l'inventaire des comptes et le registre des comptes techniques
 (catalogue des comptes `Admin`, `Service`, `Builtin`, `Test`, avec leur propriétaire). Par défaut, il
-lit les données d'exemple d'[IAM-Access-Recertification](https://github.com/Anne-LaureS/IAM-Access-Recertification).
+porte sur l'état actuel de l'annuaire : les rôles viennent du **dernier relevé** d'[IAM-Access-Recertification](https://github.com/Anne-LaureS/IAM-Access-Recertification)
+et les comptes désactivés de l'inventaire de ce relevé ; l'inventaire complet des comptes reste celui des données
+d'exemple, la dormance est donc mesurée à sa date (23/09/2026). `-SampleOnly` rejoue l'audit d'origine.
 
 ```powershell
-.\Get-PrivilegedAccountReview.ps1
+.\Get-PrivilegedAccountReview.ps1               # dernier relevé
+.\Get-PrivilegedAccountReview.ps1 -SampleOnly   # audit d'origine
 ```
 
 Contrôles : privilège porté par un compte nominatif, compte privilégié absent du catalogue, compte
 d'administration ou de service sans propriétaire, compte dormant (`-DormantDays`, 90 jours),
 compte désactivé qui garde des rôles, compte de test actif.
 
-Sur les données d'exemple ([`Privileged_Account_Review.csv`](Privileged_Account_Review.csv)), c'est-à-dire l'audit d'origine du lab,
-avant les révocations de novembre et les corrections du 16/12/2026 : **32 comptes examinés,
-14 conformes, 18 à traiter**. Depuis, `legacy-admin` a perdu son rôle et a été désactivé ; le privilège
-permanent d'`adm-cbonnin` est passé en juste-à-temps (voir plus haut).
-
-![Revue des comptes à privilèges](screenshots/revue-comptes-privileges.png)
+Sur le dernier relevé (19/12/2026, [`Privileged_Account_Review.csv`](Privileged_Account_Review.csv)) : **28 comptes
+examinés, 16 conformes, 12 à traiter**.
 
 | Constat | Comptes | Exemples |
 |---|---|---|
-| Compte nominatif avec un rôle Admin | 15 | `bhenry` et `cdurand` (CoreBanking-Admin), `naubert` (IT-Admin, Security-Admin), `eriou` (CoreBanking-Admin, Dev-Admin) |
-| Compte privilégié absent du catalogue | 1 | `legacy-admin` (CoreBanking-Admin) |
-| Compte de test actif | 2 | `btest`, `svc-vault-test` |
-| Conformes | 14 | les 7 comptes `adm-*` dédiés, les 4 comptes de service, les comptes intégrés |
+| Compte nominatif avec un rôle Admin | 12 | `fguillot` (Monetique-Admin, Risques-Admin), `naubert` et `mkaci` (IT-Admin), `eriou` (Dev-Admin), `jdupont` (Comptabilite-Admin) |
+| Conformes | 16 | les 7 comptes `adm-*` dédiés, les 4 comptes de service, les 3 comptes intégrés, les 2 comptes de test désactivés |
 
-Sur 23 comptes qui détiennent un rôle Admin, seuls les 7 comptes `adm-*` sont des comptes
-d'administration dédiés et catalogués. La remédiation est double : créer un compte `adm-` pour
-chacun des 15 comptes nominatifs, puis n'accorder les rôles Admin que par JIT, sous la politique
-ci-dessus.
+Sur l'audit d'origine (`-SampleOnly`), la même revue donnait 32 comptes, 14 conformes et 18 à traiter : 15 comptes
+nominatifs avec un rôle Admin, `legacy-admin` absent du catalogue et 2 comptes de test actifs. Les corrections du
+16/12/2026 et la campagne 2 ont retiré ces rôles à `bhenry`, `cdurand` et `hlemoine` ; elles ont désactivé
+`legacy-admin`, `btest` et `svc-vault-test` et passé le privilège permanent d'`adm-cbonnin` en juste-à-temps.
+
+![Revue des comptes à privilèges sur l'audit d'origine (-SampleOnly) : 32 comptes, 14 conformes](screenshots/revue-comptes-privileges.png)
+
+Capture ci-dessus : la revue sur l'audit d'origine.
+
+Sur 18 comptes qui détiennent encore un rôle Admin, 6 sont des comptes `adm-*` dédiés et catalogués. La
+remédiation est double : créer un compte `adm-` pour chacun des 12 comptes nominatifs, puis n'accorder les rôles
+Admin que par JIT, sous la politique ci-dessus. Elle est prévue à la campagne de janvier 2027.
 
 Limite : l'annuaire du lab n'enregistre presque aucune date de connexion. Le contrôle « jamais
 connecté » est donc désactivé par défaut (`-FlagNeverLoggedOn` pour l'activer) : il signalerait presque
@@ -471,7 +476,7 @@ ils refusent ou ne répondent pas.
 | [`Vault.Tests.ps1`](tests/Vault.Tests.ps1) | Clé AES-256, aucun secret en clair dans `Vault.json`, restitution exacte, motif consigné à chaque retrait, remplacement d'un secret sans toucher aux autres, refus d'un secret inconnu ou d'une autre clé sans rien consigner ; rotation : même mot de passe dans l'AD et dans le coffre, 20 caractères et 4 catégories, jamais deux fois le même sur 15 rotations, coffre intact si l'AD refuse |
 | [`Bastion.Tests.ps1`](tests/Bastion.Tests.ps1) | Chaque règle de `bastion-policy.json` refuse sans appeler le bastion ni le coffre ; une session accordée injecte le compte et le mot de passe du coffre, est enregistrée (vidéo et frappes), visible de la seule personne autorisée, consignée avec son échéance ; la connexion est retirée si le droit ou le registre ne peuvent pas être écrits ; à l'échéance, session coupée, connexion supprimée, mot de passe changé et rotation retentée (`RotationPending`) tant que l'AD la refuse ; le contrôle classe chaque session (conforme, sans enregistrement, hors ticket, accès de secours) et chaque RDP sur le DC |
 | [`Revocations.Tests.ps1`](tests/Revocations.Tests.ps1) | Passage planifié : aucun retrait du coffre ni appel quand rien n'est échu ; un accès JIT échu est révoqué avec `svc-jit-pam`, une session de bastion échue ou en attente de rotation avec `adm-bastion-dc`, un seul retrait motivé par passage ; l'échec d'une révocation donne le code 1 et une ligne de journal sans bloquer l'autre ; secret absent du coffre. Tâche : toutes les 5 minutes, Windows PowerShell sans interaction, S4U sans privilège élevé, une instance à la fois |
-| [`Regression.Tests.ps1`](tests/Regression.Tests.ps1) | La revue des comptes à privilèges, rejouée sur les données d'exemple d'IAM-Access-Recertification, reproduit exactement [`Privileged_Account_Review.csv`](Privileged_Account_Review.csv), qui alimente le dashboard |
+| [`Regression.Tests.ps1`](tests/Regression.Tests.ps1) | La revue des comptes à privilèges, rejouée sur le dernier relevé d'IAM-Access-Recertification, reproduit exactement [`Privileged_Account_Review.csv`](Privileged_Account_Review.csv), qui alimente le dashboard ; avec `-SampleOnly`, elle retrouve l'audit d'origine (32 comptes, 14 conformes, 15 nominatifs) |
 | [`Quality.Tests.ps1`](tests/Quality.Tests.ps1) | Analyse statique (PSScriptAnalyzer) de tous les scripts, zéro avertissement avec les réglages de [`PSScriptAnalyzerSettings.psd1`](PSScriptAnalyzerSettings.psd1) et encodage UTF-8 avec BOM |
 
 ```powershell

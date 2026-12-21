@@ -4,7 +4,7 @@
     compte, et ce compte est-il catalogué, attribué à un propriétaire et encore utilisé ?
 
 .DESCRIPTION
-    Croise trois sources, sans accès à l'annuaire :
+    Croise trois sources, sans accès à l'annuaire (fichiers seulement) :
       - l'audit des rôles (qui détient quel rôle) : un rôle dont le nom correspond à
         -PrivilegedRolePattern (« Admin » par défaut) est un rôle à privilège ;
       - l'inventaire des comptes (état, dernière connexion) ;
@@ -23,8 +23,13 @@
 
     Résultat : une ligne par compte, avec ses écarts, et un résumé (comptes conformes / à traiter).
 
+    Par défaut, la revue porte sur l'état actuel de l'annuaire : les rôles viennent du dernier relevé daté
+    d'IAM-Access-Recertification (releves\AAAA-MM-JJ\Audit_ResolveNested.csv) et les comptes désactivés de
+    l'inventaire de ce relevé. L'inventaire complet (dernières connexions) reste celui de sample-data : la
+    dormance est donc évaluée au plus tard à la date de cet inventaire, la seule où les connexions sont connues.
+
 .PARAMETER AuditCsv
-    Audit des rôles (Application, Role, Members).
+    Audit des rôles (Application, Role, Members). Par défaut, celui du dernier relevé.
 
 .PARAMETER AccountsCsv
     Inventaire des comptes (SamAccountName, Name, Enabled, LastLogon).
@@ -42,7 +47,13 @@
     Signale aussi les comptes sans aucune date de connexion.
 
 .PARAMETER AsOf
-    Date de référence (aujourd'hui par défaut).
+    Date de référence (date du relevé par défaut, aujourd'hui avec -SampleOnly).
+
+.PARAMETER ReleveRoot
+    Dossier des relevés datés (releves d'IAM-Access-Recertification, dépôt voisin, par défaut).
+
+.PARAMETER SampleOnly
+    Ignore les relevés : rôles et comptes lus dans les seules données d'exemple (audit d'origine).
 
 .PARAMETER OutputCsv
     Résultat de la revue.
@@ -60,12 +71,32 @@ param(
     [int]$DormantDays = 90,
     [switch]$FlagNeverLoggedOn,
     [datetime]$AsOf = (Get-Date),
-    [string]$OutputCsv = "Privileged_Account_Review.csv"
+    [string]$OutputCsv = "Privileged_Account_Review.csv",
+    [string]$ReleveRoot,
+    [switch]$SampleOnly
 )
 
 # Valeurs par défaut calculées ici : sous Windows PowerShell 5.1, $PSScriptRoot est vide dans
 # le bloc param. Par défaut, les données d'exemple d'IAM-Access-Recertification (dépôt voisin).
 $sample = Join-Path $PSScriptRoot "..\IAM-Access-Recertification\sample-data"
+if (-not $ReleveRoot) { $ReleveRoot = Join-Path $PSScriptRoot "..\IAM-Access-Recertification\releves" }
+
+# Dernier relevé daté (AAAA-MM-JJ ou AAAA-MM-JJ-N) : rôles détenus aujourd'hui et comptes désactivés depuis.
+$releve = $null; $disabledLogins = @{}
+if (-not $SampleOnly -and -not $AuditCsv -and (Test-Path -LiteralPath $ReleveRoot)) {
+    $releve = Get-ChildItem -LiteralPath $ReleveRoot -Directory |
+        Where-Object { $_.Name -match '^\d{4}-\d{2}-\d{2}(-\d+)?$' -and (Test-Path -LiteralPath (Join-Path $_.FullName 'Audit_ResolveNested.csv')) } |
+        Sort-Object { [datetime]$_.Name.Substring(0, 10) }, { if ($_.Name.Length -gt 10) { [int]$_.Name.Substring(11) } else { 1 } } |
+        Select-Object -Last 1
+}
+if ($releve) {
+    $AuditCsv = Join-Path $releve.FullName 'Audit_ResolveNested.csv'
+    if (-not $PSBoundParameters.ContainsKey('AsOf')) { $AsOf = [datetime]$releve.Name.Substring(0, 10) }
+    $releveInventory = Join-Path $releve.FullName 'Accounts_Inventory.csv'
+    if (Test-Path -LiteralPath $releveInventory) {
+        foreach ($d in (Import-Csv $releveInventory | Where-Object Enabled -eq 'False')) { $disabledLogins[$d.SamAccountName] = $true }
+    }
+}
 if (-not $AuditCsv)    { $AuditCsv    = Join-Path $sample "LDAP_Applications_Roles_Audit.csv" }
 if (-not $AccountsCsv) { $AccountsCsv = Join-Path $sample "Accounts_Inventory.csv" }
 if (-not $RegisterCsv) { $RegisterCsv = Join-Path $sample "Technical_Accounts_Register.csv" }
@@ -76,6 +107,12 @@ foreach ($f in $AuditCsv, $AccountsCsv, $RegisterCsv) {
 $csvEncoding = if ($PSVersionTable.PSVersion.Major -ge 6) { 'utf8BOM' } else { 'UTF8' }
 
 $accounts = @(Import-Csv $AccountsCsv)
+# Un compte désactivé depuis l'inventaire complet l'est d'après le relevé.
+foreach ($a in $accounts) { if ($disabledLogins.ContainsKey($a.SamAccountName)) { $a.Enabled = 'False' } }
+# Les dernières connexions ne sont connues qu'à la date de l'inventaire : la dormance se mesure au plus tard à cette date.
+$inventoryDate = @($accounts | ForEach-Object { $_.LastLogon, $_.WhenCreated, $_.PasswordLastSet } |
+    Where-Object { $_ } | ForEach-Object { [datetime]$_ } | Sort-Object -Descending | Select-Object -First 1)
+$dormancyAsOf = if ($inventoryDate -and $inventoryDate[0] -lt $AsOf) { $inventoryDate[0] } else { $AsOf }
 $register = @{}
 foreach ($r in (Import-Csv $RegisterCsv)) { $register[$r.SamAccountName] = $r }
 
@@ -120,7 +157,7 @@ $review = foreach ($sam in $scope) {
     }
     $enabled = if ($acc) { $acc.Enabled -eq 'True' } else { $null }
     $lastLogon = if ($acc -and $acc.LastLogon) { [datetime]$acc.LastLogon } else { $null }
-    $idle = if ($lastLogon) { [int]($AsOf.Date - $lastLogon.Date).TotalDays } else { $null }
+    $idle = if ($lastLogon) { [int]($dormancyAsOf.Date - $lastLogon.Date).TotalDays } else { $null }
     if ($enabled -eq $false -and $roles) { $findings.Add("Désactivé mais garde des rôles à privilège") }
     elseif ($enabled -and $type -ne 'Builtin') {
         if ($null -eq $lastLogon -and $FlagNeverLoggedOn -and ($roles -or $type -in 'Admin', 'Service')) { $findings.Add("Jamais connecté") }
@@ -149,6 +186,8 @@ $nominative = @($review | Where-Object { $_.Findings -like 'Compte nominatif*' }
 $ok = @($review | Where-Object Compliant -eq 'Oui').Count
 Write-Host ""
 Write-Host "=== Revue des comptes à privilèges -> $OutputCsv ===" -ForegroundColor Cyan
+$source = if ($releve) { "dernier relevé $($releve.Name) ($($disabledLogins.Count) comptes désactivés)" } else { 'données d''exemple (audit d''origine)' }
+Write-Host ("  Rôles : {0} ; dormance mesurée au {1:yyyy-MM-dd}" -f $source, $dormancyAsOf)
 Write-Host ("  {0} comptes examinés (détenteurs d'un rôle à privilège + catalogue) : {1} conformes, {2} à traiter" -f $review.Count, $ok, ($review.Count - $ok))
 Write-Host ("  {0} comptes détiennent un rôle à privilège, dont {1} comptes nominatifs" -f $withRoles.Count, $nominative.Count) -ForegroundColor Yellow
 $review | Where-Object Compliant -eq 'Non' | Group-Object { ($_.Findings -split ' ; ')[0] -replace ' :.*', '' } |
