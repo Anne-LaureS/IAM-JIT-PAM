@@ -4,7 +4,7 @@
     dans un registre d'audit.
 
 .DESCRIPTION
-    Déchiffre l'entrée demandée et retourne le secret en SecureString — jamais affiché en clair
+    Déchiffre l'entrée demandée et retourne le secret en SecureString : jamais affiché en clair
     sur la console par défaut, c'est à l'appelant de le convertir s'il en a réellement besoin.
     Chaque retrait est tracé (qui, quand, quel secret, pourquoi) dans un registre, même
     discipline que Grant-JitAccess.ps1 côté accès juste-à-temps : un retrait de secret sans
@@ -14,7 +14,7 @@
     Identifiant du secret à retirer.
 
 .PARAMETER Reason
-    Justification du retrait — obligatoire.
+    Justification du retrait : obligatoire.
 
 .PARAMETER VaultJson
     Fichier du coffre-fort. Vault.json par défaut.
@@ -59,7 +59,7 @@ $result = [PSCustomObject]@{
 
 try {
     if (-not (Test-Path $KeyFile)) {
-        throw "Clé de coffre-fort introuvable : $KeyFile — aucun secret n'a encore été stocké avec Add-VaultSecret.ps1 ?"
+        throw "Clé de coffre-fort introuvable : $KeyFile, aucun secret n'a encore été stocké avec Add-VaultSecret.ps1 ?"
     }
     if (-not (Test-Path $VaultJson)) {
         throw "Coffre-fort introuvable : $VaultJson"
@@ -90,7 +90,7 @@ try {
 
     $result.Status = "Success"
     Write-Host "=== Secret retiré : $SecretName (compte AD associé : $($entry.SamAccountName)) ===" -ForegroundColor Green
-    Write-Host "Motif consigné dans $CheckoutLedgerCsv — secret retourné en SecureString, jamais affiché en clair." -ForegroundColor DarkGray
+    Write-Host "Motif consigné dans $CheckoutLedgerCsv : secret retourné en SecureString, jamais affiché en clair." -ForegroundColor DarkGray
 }
 catch {
     $result.Error = $_.Exception.Message

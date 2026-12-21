@@ -1,23 +1,23 @@
 ﻿<#
 .SYNOPSIS
-    Stocke (ou remplace) un secret chiffré dans le coffre-fort — 2ème volet PAM du repo, à côté
+    Stocke (ou remplace) un secret chiffré dans le coffre-fort : 2ème volet PAM du repo, à côté
     de l'accès juste-à-temps.
 
 .DESCRIPTION
     Chiffre le mot de passe avec AES-256 (`ConvertFrom-SecureString -Key`, natif PowerShell,
     aucune dépendance externe) avant de l'écrire dans le coffre-fort JSON. Génère la clé de
-    chiffrement au premier usage si elle n'existe pas encore — jamais régénérée après coup, ce
+    chiffrement au premier usage si elle n'existe pas encore : jamais régénérée après coup, ce
     qui rendrait tous les secrets déjà stockés illisibles.
 
     Limite assumée : une clé conservée dans un fichier (protégé par les ACL NTFS du système de
-    fichiers) n'est pas un HSM — c'est une simplification de lab, pas ce qu'utiliserait un vrai
+    fichiers) n'est pas un HSM : c'est une simplification de lab, pas ce qu'utiliserait un vrai
     produit PAM (CyberArk, HashiCorp Vault) en production.
 
 .PARAMETER SecretName
     Identifiant du secret dans le coffre-fort (ex: "svc-vault-test").
 
 .PARAMETER SamAccountName
-    Compte AD associé à ce secret — c'est lui qui sera modifié par Rotate-VaultSecret.ps1.
+    Compte AD associé à ce secret : c'est lui qui sera modifié par Rotate-VaultSecret.ps1.
 
 .PARAMETER Password
     Le secret à stocker, en SecureString.
@@ -56,13 +56,13 @@ function Get-OrCreateVaultKey {
     $keyBytes = New-Object byte[] 32
     [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($keyBytes)
     [System.IO.File]::WriteAllBytes("$PWD\$KeyFile", $keyBytes)
-    Write-Host "Nouvelle clé de coffre-fort générée : $KeyFile — à sauvegarder/protéger, sans elle aucun secret n'est récupérable." -ForegroundColor Yellow
+    Write-Host "Nouvelle clé de coffre-fort générée : $KeyFile, à sauvegarder/protéger, sans elle aucun secret n'est récupérable." -ForegroundColor Yellow
     return $keyBytes
 }
 
 # -Encoding UTF8 ajoute le BOM sous Windows PowerShell 5.1 mais pas sous PowerShell 7+, où
 # Excel (locale FR) lit alors les accents comme du Windows-1252 et les corrompt. On force le
-# BOM sur les deux versions — et "utf8BOM" n'existe même pas comme valeur valide pour -Encoding
+# BOM sur les deux versions : et "utf8BOM" n'existe même pas comme valeur valide pour -Encoding
 # sous Windows PowerShell 5.1, il faut donc bien passer par cette variable, pas la coder en dur.
 $fileEncoding = if ($PSVersionTable.PSVersion.Major -ge 6) { 'utf8BOM' } else { 'UTF8' }
 

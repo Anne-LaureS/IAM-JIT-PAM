@@ -15,7 +15,7 @@ BeforeAll {
 Describe 'Analyse statique' {
     It '<Name> : aucun avertissement ni erreur' -ForEach $scripts {
         $findings = @(Invoke-ScriptAnalyzer -Path $Path -Settings $settings -Severity Warning, Error)
-        ($findings | ForEach-Object { "ligne $($_.Line) : $($_.RuleName) — $($_.Message)" }) -join "`n" | Should -BeNullOrEmpty
+        ($findings | ForEach-Object { "ligne $($_.Line) : $($_.RuleName), $($_.Message)" }) -join "`n" | Should -BeNullOrEmpty
     }
 
     It '<Name> : encodé en UTF-8 avec BOM (lu correctement par Windows PowerShell 5.1)' -ForEach $scripts {
