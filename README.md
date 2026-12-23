@@ -440,6 +440,8 @@ compte désactivé qui garde des rôles, compte de test actif.
 Sur le dernier relevé (19/12/2026, [`Privileged_Account_Review.csv`](Privileged_Account_Review.csv)) : **28 comptes
 examinés, 16 conformes, 12 à traiter**.
 
+![Revue des comptes à privilèges sur le dernier relevé : 28 comptes, 16 conformes, 12 comptes nominatifs](screenshots/revue-comptes-privileges.png)
+
 | Constat | Comptes | Exemples |
 |---|---|---|
 | Compte nominatif avec un rôle Admin | 12 | `fguillot` (Monetique-Admin, Risques-Admin), `naubert` et `mkaci` (IT-Admin), `eriou` (Dev-Admin), `jdupont` (Comptabilite-Admin) |
@@ -450,9 +452,6 @@ nominatifs avec un rôle Admin, `legacy-admin` absent du catalogue et 2 comptes 
 16/12/2026 et la campagne 2 ont retiré ces rôles à `bhenry`, `cdurand` et `hlemoine` ; elles ont désactivé
 `legacy-admin`, `btest` et `svc-vault-test` et passé le privilège permanent d'`adm-cbonnin` en juste-à-temps.
 
-![Revue des comptes à privilèges sur l'audit d'origine (-SampleOnly) : 32 comptes, 14 conformes](screenshots/revue-comptes-privileges.png)
-
-Capture ci-dessus : la revue sur l'audit d'origine.
 
 Sur 18 comptes qui détiennent encore un rôle Admin, 6 sont des comptes `adm-*` dédiés et catalogués. La
 remédiation est double : créer un compte `adm-` pour chacun des 12 comptes nominatifs, puis n'accorder les rôles
